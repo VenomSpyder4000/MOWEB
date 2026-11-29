@@ -1,0 +1,27 @@
+{
+  "name": "mystery-online-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser client for the MysteryOnline IRC visual novel protocol",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:local": "node scripts/dev-stack.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "assets": "node scripts/build-assets.mjs",
+    "gateway": "node scripts/gateway.mjs",
+    "dev-irc": "node scripts/dev-irc.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
