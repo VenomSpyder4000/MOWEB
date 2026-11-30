@@ -492,34 +492,38 @@ h4 {
 
 .slot {
   position: absolute;
+  left: 0;
   bottom: 0;
-  width: 0;
-  height: 0;
-  transform: translateX(-50%);
+  width: 800px;
+  height: 600px;
   z-index: 2;
+  pointer-events: none;
 }
 
-.slot-left {
+.slot-left .sprite {
   left: 25%;
 }
 
-.slot-center {
+.slot-center .sprite {
   left: 50%;
 }
 
-.slot-right {
+.slot-right .sprite {
   left: 75%;
 }
 
 .slot-overlay {
-  left: 50%;
   z-index: 4;
+}
+
+.slot-overlay .sprite {
+  left: 50%;
 }
 
 .slot .sprite {
   position: absolute;
   bottom: 0;
-  left: 0;
+  transform: translateX(-50%);
   background-repeat: no-repeat;
   image-rendering: auto;
   user-select: none;

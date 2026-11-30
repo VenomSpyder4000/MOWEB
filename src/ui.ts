@@ -463,7 +463,8 @@ export class UI implements UIHooks {
         const span = make("span", "", opts.content);
         span.style.color = `#${hex}`;
         content.appendChild(span);
-        this.app.audio.playGeneral(color);
+        // The desktop asset is "gold.mp3"; the protocol color name is "golden".
+        this.app.audio.playGeneral(color === "golden" ? "gold" : color);
       }
       content.appendChild(document.createTextNode(" "));
       return;
@@ -646,7 +647,7 @@ export class UI implements UIHooks {
     slot.hidden = false;
     slot.dataset.slot = which;
     this.applySpriteSheet(sprite, data.ref, false);
-    sprite.style.transform = data.flip ? "scaleX(-1)" : "";
+    sprite.style.transform = `translateX(-50%)${data.flip ? " scaleX(-1)" : ""}`;
   }
 
   private applySpriteSheet(el: HTMLElement, ref: SpriteRef, stretch: boolean): void {

@@ -204,6 +204,7 @@ export class App {
   async init(hooks: UIHooks): Promise<void> {
     this.hooks = hooks;
     this.manifest = await this.assets.init();
+    this.audio.setSoundResolver((name) => this.assets.soundUrl(name));
     await Promise.all([this.assets.character("RedHerring"), this.assets.character("Narrator")]);
     this.musicSections = await this.assets.musicList();
     this.inventory = this.loadInventory();

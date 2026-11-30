@@ -6,9 +6,15 @@ export class AudioManager {
   private blipBuffer: AudioBuffer | null = null;
   private blipLoading: Promise<void> | null = null;
   private effectCache = new Map<string, HTMLAudioElement>();
+  private soundResolver: ((name: string) => string | null) | null = null;
   private blipVolume = 1;
   private effectVolume = 1;
   private musicVolume = 1;
+
+  /** Resolve a basename such as "red" to the URL recorded in manifest.json. */
+  setSoundResolver(resolver: (name: string) => string | null): void {
+    this.soundResolver = resolver;
+  }
 
   unlock(): void {
     if (!this.ctx) {
@@ -55,9 +61,10 @@ export class AudioManager {
     src.start();
   }
 
-  /** Play one of the sounds/general files by basename (red, login, notification, ...). */
+  /** Play one of the sounds/general files by basename (red, gold, login, ...). */
   playGeneral(name: string, volume = this.effectVolume): void {
-    const url = assetUrl(`sounds/general/${name}`);
+    const clean = name.replace(/\.[^.]+$/, "");
+    const url = this.soundResolver?.(clean) ?? assetUrl(`sounds/general/${clean}.mp3`);
     this.playUrl(url, volume);
   }
 
@@ -81,7 +88,9 @@ export class AudioManager {
   private effect(name: string): HTMLAudioElement {
     let a = this.effectCache.get(name);
     if (!a) {
-      a = new Audio(assetUrl(`sounds/general/${name}`));
+      const clean = name.replace(/\.[^.]+$/, "");
+      const url = this.soundResolver?.(clean) ?? assetUrl(`sounds/general/${clean}.mp3`);
+      a = new Audio(url);
       this.effectCache.set(name, a);
     }
     return a;
