@@ -4,3 +4,13 @@ dist/
 .DS_Store
 .vite/
 coverage/
+
+# Secrets, private keys, environment files and logs
+*.pem
+id_*
+*.key
+ass*
+!public/assets/
+!public/assets/**
+.env
+*.log
