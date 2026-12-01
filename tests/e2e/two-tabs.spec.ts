@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 import { makeClient, say, uniqueName, waitForPeers, waitIdle } from "./helpers";
 
 const ALICE = uniqueName("Alice");

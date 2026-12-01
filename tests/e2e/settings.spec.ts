@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 import { login, makePage, say, uniqueName } from "./helpers";
 
 async function checkSetting(page: Page, label: string): Promise<void> {

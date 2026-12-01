@@ -12,6 +12,12 @@ export function uniqueName(prefix: string): string {
   return `${prefix}${Math.random().toString(36).slice(2, 6)}`.slice(0, 16);
 }
 
+// Chromium's headless audio device can fail under parallel/context churn. This is
+// emitted by the browser itself, not the app, so it must not mask real errors.
+const IGNORED_CONSOLE_ERRORS = [
+  "The AudioContext encountered an error from the audio device or the WebAudio renderer.",
+];
+
 export async function makePage(
   browser: Browser,
   name: string,
@@ -23,7 +29,10 @@ export async function makePage(
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(`${name} pageerror: ${error.message}`));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`${name} console: ${message.text()}`);
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (IGNORED_CONSOLE_ERRORS.some((ignored) => text.includes(ignored))) return;
+    errors.push(`${name} console: ${text}`);
   });
   page.on("response", (response) => {
     if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);

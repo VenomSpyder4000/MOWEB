@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { makeClient, say, uniqueName, waitForPeers, waitIdle } from "./helpers";
 
 async function flipTransform(page: import("@playwright/test").Page, slot: string): Promise<string> {

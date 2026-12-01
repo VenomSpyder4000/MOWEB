@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { makeClient, say, uniqueName, waitForPeers, waitIdle } from "./helpers";
 
 test("/clear only works while your own message is the current textbox speaker", async ({ browser }) => {

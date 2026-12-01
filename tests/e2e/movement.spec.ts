@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { makeClient, say, uniqueName, waitForPeers, waitIdle } from "./helpers";
 
 test("/subloc updates the preview and /move resets it before the next chat", async ({ browser }) => {
