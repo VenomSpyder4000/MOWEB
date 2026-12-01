@@ -101,9 +101,16 @@ Slash commands: `/roll 2d6+3`, `/roll 4dF`, `/clear`, `/color red 'text'`, `/ref
 ```bash
 npm test            # run the unit tests once
 npm run test:watch  # re-run tests on change
+npm run test:e2e    # two-tab Playwright test (starts dev:local automatically)
 npm run build       # typecheck (tsc) then production build into dist/
 npm run preview     # serve the production build locally
 npm run assets -- --source <path>   # regenerate public/assets from a MysteryOnline checkout
+```
+
+The end-to-end test needs Playwright's Chromium build once:
+
+```bash
+npx playwright install chromium
 ```
 
 ## Assets

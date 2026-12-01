@@ -4,6 +4,9 @@ dist/
 .DS_Store
 .vite/
 coverage/
+test-results/
+playwright-report/
+blob-report/
 
 # Secrets, private keys, environment files and logs
 *.pem

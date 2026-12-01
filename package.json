@@ -12,11 +12,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "assets": "node scripts/build-assets.mjs",
     "gateway": "node scripts/gateway.mjs",
     "dev-irc": "node scripts/dev-irc.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
     "vitest": "^2.1.8"
