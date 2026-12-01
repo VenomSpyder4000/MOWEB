@@ -373,7 +373,6 @@ export class App {
   private onPrivateMessage(nick: string, text: string): void {
     if (this.users.get(nick)?.muted) return;
     this.addConversationMessage(nick, { from: nick, text, ts: Date.now() });
-    this.audio.playGeneral("codeccall");
     this.hooks.pmChanged();
     this.hooks.notifyPM(nick);
   }

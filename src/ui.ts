@@ -87,6 +87,7 @@ export class UI implements UIHooks {
     close: () => void;
   } | null = null;
   private unreadPM = new Set<string>();
+  private pmFlag = false;
   private titleFlashTimer: number | null = null;
   private originalTitle = document.title;
   private toastTimer: number | null = null;
@@ -542,6 +543,9 @@ export class UI implements UIHooks {
   }
 
   notifyPM(nick: string): void {
+    if (this.pmModal || this.pmFlag) return;
+    this.pmFlag = true;
+    this.app.audio.playGeneral("codeccall");
     this.flashTitle(`✉ PM from ${nick}`);
     this.notifyOS("Mystery Online", `Private message from ${nick}`);
   }
@@ -1948,6 +1952,9 @@ export class UI implements UIHooks {
   // ---------------------------------------------------------------- PMs
 
   private openPM(initialNick?: string): void {
+    if (initialNick && !this.app.conversations.has(initialNick)) {
+      this.app.conversations.set(initialNick, []);
+    }
     if (this.pmModal) {
       if (initialNick) {
         this.pmModal.nick = initialNick;
@@ -1966,6 +1973,7 @@ export class UI implements UIHooks {
       onClose: () => {
         this.app.audio.playGeneral("codecover");
         this.pmModal = null;
+        this.pmFlag = false;
       },
     });
     this.pmModal = { root: handle.root, body: handle.body, nick: initialNick ?? null, close: handle.close };
@@ -2038,6 +2046,7 @@ export class UI implements UIHooks {
     history.scrollTop = history.scrollHeight;
     input.focus();
     this.unreadPM.delete(modal.nick);
+    this.updateUnreadPM();
   }
 
   private updateUnreadPM(): void {
@@ -2045,7 +2054,7 @@ export class UI implements UIHooks {
     for (const [nick, messages] of this.app.conversations) {
       const last = messages[messages.length - 1];
       if (!last) continue;
-      if (last.from !== localName && (!this.pmModal || this.pmModal.nick !== nick)) {
+      if (last.from !== localName && !this.pmModal) {
         this.unreadPM.add(nick);
       }
     }
