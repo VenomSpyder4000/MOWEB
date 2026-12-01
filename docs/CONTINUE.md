@@ -12,21 +12,32 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-11-30, commit `ba60205`)
+## 1. Status snapshot (checked 2026-12-01, commit `d423309`)
 
-### Done since the last check (2026-11-29)
-- README added. **But `MOWEB-README.md` is a byte-for-byte duplicate of `README.md`** and
-  should be deleted.
-- `.gitignore` added and `node_modules/` is no longer tracked. `package-lock.json` is now
-  tracked, so use `npm ci` for reproducible installs. Generated `public/assets` stays tracked
-  on purpose.
+### Done since the last check (2026-11-30)
+- Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
+  is no longer tracked; `package-lock.json` is tracked, so use `npm ci` for reproducible
+  installs. Generated `public/assets` stays tracked on purpose.
+- CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
+  Playwright.
+- E2E: 16 Playwright tests across 12 specs. One worker, isolated contexts per client, console
+  errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
+  golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
+  dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
+  reconnect/re-announce, and manual logout/login.
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
 - Bug fix: sprite positions. Slots are now full-stage (800x600) layers and each sprite is
   centered on 25% / 50% / 75% with `translateX(-50%)`.
+- Reconnect keeps the current character, sprite, position, flip, dance and pending choices,
+  clears stale presence while offline, and re-announces on rejoin. Disconnect now returns to
+  the login screen and allows a fresh login.
 
-### Verified working (typecheck, tests, build, and a two-tab run on the local stack)
-- `tsc --noEmit` clean; `npm test` 20/20 (protocol layer only); `vite build` succeeds.
+### Verified working (typecheck, unit tests, build, and the e2e suite)
+- `tsc --noEmit` clean; `npm test` 20/20 (protocol layer only); `vite build` succeeds;
+  `npm run test:e2e` 16/16.
+- The e2e harness ignores only Chromium's own headless AudioContext device error; real app
+  console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
 - **Positions:** with Alice on `left` and Bob on `right`, both clients draw both sprites, with
   sprite centers at 25% and 75% of the stage.
@@ -40,42 +51,48 @@ upstream code disagree, upstream code wins.
   `gold` sound is gone).
 
 ### Implemented in code but NOT yet exercised (treat as unverified)
-Answering a choice (public, whisper, refused, busy), SFX dropdown, nullpost and dance, flip,
-mute, PMs, inventory and item presenting, `/move`, `/subloc`, `/random`, `/refresh`,
-`/clear`, `/color`, greentext shortcut, character select and favorites, settings panels and
-persistence, music (direct audio and YouTube iframe), music list and search, spoiler/NSFW/CG
-handling, notifications, Alt-key shortcuts, reconnect with backoff, PART/KICK/NICK handling.
+- `/random` and `/refresh`.
+- Character select modal and favorites (the reconnect test changes character through the app
+  API, not the UI).
+- Music: direct audio and YouTube iframe, music list and search.
+- Spoiler/NSFW/CG handling; the Narrator overlay and CG sprites hiding everyone else.
+- Mention notifications and Alt-key shortcuts.
+- PART/KICK/NICK handling.
+- Interop with a real IRC network and the desktop client.
+
 Headless runs also cannot prove sound is audible.
 
 ### Not implemented or missing
 - Character **zip import** for DLC (no zip handling; the DLC modal only lists advertised
   characters).
 - Accessibility basics: no `aria-live` for new messages, no `prefers-reduced-motion` handling.
-- Tests beyond `tests/protocol.test.ts`: nothing covers `app.ts`, `ui.ts`, `assets.ts`,
-  `audio.ts`, `settings.ts` or `irc.ts`. No end-to-end suite and no CI.
-- No LICENSE file (package.json says GPL-3.0-or-later).
+- Unit tests beyond `tests/protocol.test.ts`: `app.ts`, `ui.ts`, `assets.ts`, `audio.ts`,
+  `settings.ts` and `irc.ts` are covered by e2e flows but not by unit tests.
 - Only RedHerring, Narrator and the Hakuryou location ship; no music list.
 - Never tested against a real IRC network or the real desktop client.
 
+### Security follow-ups
+- `ass`/`ass.pub` were committed in history and removed from HEAD. Rotate them and, with the
+  repository owner's approval, purge history before publishing.
+- `npm audit` reports 6 advisories (3 moderate, 1 high, 2 critical). Review and update the
+  affected dependencies.
+
 ## 2. Do these first
 
-
-2. **Harden `.gitignore`:** add `*.pem`, `id_*`, `*.key`, `ass*`, `.env`, `*.log`. Today it
-   only has `node_modules/ dist/ *.local .DS_Store .vite/ coverage/`.
-
-4. **Add a `LICENSE` file** (GPL-3.0 text).
-5. **Commit this file into the repo** (for example `docs/CONTINUE.md`) so the next assistant
-   finds it.
-6. One small commit per item.
+1. Run `npm ci`, `npx tsc --noEmit`, `npm test`, `npm run build`, and `npm run test:e2e`.
+   A fresh machine also needs `npx playwright install chromium`.
+2. Get owner approval, then rotate the leaked `ass` keys and purge them from git history.
+3. Review the `npm audit` advisories.
+4. Continue with the remaining unverified features in section 6, then real-client interop.
 
 ## 3. Architecture map
 
 ```
 src/main.ts          boot: new App -> new UI -> app.init(ui); fatal screen if assets are missing
-src/app.ts (~1460)   App: user table, "chosen vs current" state, FIFO message queue, message
+src/app.ts (~1530)   App: user table, "chosen vs current" state, FIFO message queue, message
                      execution, commands, PMs, choices, inventory (localStorage key
                      mysteryonline-web-inventory-v1), DLC list; talks to UI via UIHooks
-src/ui.ts (~2115)    UI: all DOM. Login, stage (slots/foreground/overlay), textbox/typewriter,
+src/ui.ts (~2160)    UI: all DOM. Login, stage (slots/foreground/overlay), textbox/typewriter,
                      icon grid, toolbar, tabs, OOC, online list, modals, settings, context menu
 src/core/assets.ts   manifest + atlas loading (bottom-left Y origin converted), sprite lookup,
                      soundUrl() name -> URL from manifest.json
@@ -87,7 +104,7 @@ src/net/irc.ts       IRC over WebSocket: register, JOIN, NAMES, PART/KICK/NICK, 
 src/protocol/        types, parse (dispatch order), serialize (limits, # sanitizing, byte
                      length), escape (Kivy &bl; &br; &amp;), dice
 scripts/             build-assets.mjs, dev-irc.mjs, gateway.mjs, dev-stack.mjs
-tests/               protocol.test.ts
+tests/               protocol.test.ts + e2e/ (Playwright, shared helpers/fixtures)
 public/assets/       characters/, locations/, sounds/, misc_img/, manifest.json, help/rules
 ```
 
@@ -182,22 +199,21 @@ Rules of thumb:
 
 ## 6. What to do next (in order)
 
-**1. Hygiene (section 2).** Key handling, `.gitignore` hardening, delete the duplicate README,
-add LICENSE, add this file to the repo. Small and quick; do it first.
+**1. Hygiene (section 2).** Done: `.gitignore` hardened, duplicate README removed, LICENSE
+added, this file is tracked. Remaining security follow-ups are the leaked `ass` keys and the
+`npm audit` advisories.
 
-**2. Lock in what works with automation.** Create `tests/e2e/` with the two-tab pattern and
-cover everything already verified: join handshake, IC chat both ways, left/right/center
-positions (assert sprite centers at 25/50/75% of `#stage`), golden/rainbow, OOC and LOOC, the
-online list, `/roll`, and the choice popup appearing. Fail the test on any console error or
-HTTP 4xx. Add a CI workflow (`npm ci`, `tsc`, `vitest`, `vite build`, Playwright).
+**2. Lock in what works with automation.** Done: `tests/e2e/` has 16 tests and CI runs
+`npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
+contexts after each test; real console errors and HTTP 4xx responses still fail the run.
 
-**3. Verify the unexercised features** (section 1) one by one, in this order, adding an e2e
-check and fixing whatever breaks: choice answers (public, whisper, refused, busy), flip +
-nullpost + dance, mute, SFX dropdown, `/move` and `/subloc`, `/clear`, `/color` and `>`
-greentext, PM send/receive and the unread tint, inventory present/receive, settings
-persistence across reload, reconnect (kill the gateway, restart it, confirm re-join and
-re-announce), PART/KICK/NICK. Also confirm Narrator draws in the overlay above the
-foreground, and that a sprite flagged CG hides everyone else.
+**3. Verify the unexercised features** (section 1) one by one, adding an e2e check and fixing
+whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/move` and
+`/subloc`, `/clear`, `/color` and `>` greentext, PM send/receive and the unread tint, inventory
+present/receive, settings persistence, reconnect/re-announce, and logout/login. Remaining:
+PART/KICK/NICK; Narrator in the overlay above the foreground; a CG-flagged sprite hiding
+everyone else; then character select/favorites, music, spoiler/NSFW, mention notifications,
+Alt shortcuts, `/random`, and `/refresh`.
 
 **4. Interop with the real desktop client.** Run the desktop client (Python 3.6+, Kivy; see
 upstream CONTRIBUTING.md) against the same local IRC channel and confirm both directions
