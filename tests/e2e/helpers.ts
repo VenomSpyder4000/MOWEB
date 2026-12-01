@@ -17,6 +17,7 @@ export async function makePage(
   name: string,
   errors: string[],
   failed: string[],
+  setup?: (page: Page) => Promise<void>,
 ): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1500, height: 900 } });
   const page = await context.newPage();
@@ -27,6 +28,7 @@ export async function makePage(
   page.on("response", (response) => {
     if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
   });
+  if (setup) await setup(page);
   await page.goto("/");
   await expect(page.locator("#login-username")).toBeVisible();
   return page;
