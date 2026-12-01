@@ -125,6 +125,7 @@ export interface DisplayTextOptions {
 
 export interface UIHooks {
   isTextboxDisplaying(): boolean;
+  isCurrentSpeaker(username: string): boolean;
   log(entry: LogEntry): void;
   ooc(entry: OOCEntry): void;
   usersChanged(): void;
@@ -1120,6 +1121,7 @@ export class App {
       case "clear": {
         if (!this.local) return;
         if (this.hooks.isTextboxDisplaying()) return;
+        if (!this.hooks.isCurrentSpeaker(this.local.username)) return;
         const payload = serializeClear(this.local.location!);
         if (!this.broadcast(payload)) return;
         this.enqueueLocal(payload);

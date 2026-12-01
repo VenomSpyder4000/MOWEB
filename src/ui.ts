@@ -493,6 +493,10 @@ export class UI implements UIHooks {
     return this.typingTimer !== null;
   }
 
+  isCurrentSpeaker(username: string): boolean {
+    return this.prevSpeaker === username;
+  }
+
   clearTextbox(): void {
     this.stopTyping();
     $("text-content").replaceChildren();
