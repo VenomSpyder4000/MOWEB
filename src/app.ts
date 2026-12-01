@@ -326,6 +326,8 @@ export class App {
     this.broadcast(
       serializeCharacter(this.local!.character!, this.localMeta()?.link ?? "", this.localMeta()?.version ?? ""),
     );
+    // Announce the current sprite too, so existing users do not show the fallback until we speak.
+    this.sendNullpost();
     void this.rerenderScene();
   }
 
@@ -525,6 +527,8 @@ export class App {
         this.local.sublocation === user.sublocation
       ) {
         this.local.chosenOption = option === 0 ? 0 : 1;
+        // Dance flips the other dancers immediately, not only on their next send.
+        this.local.spriteOption = this.local.chosenOption;
         this.hooks.localChanged();
       }
       this.placeUser(user);

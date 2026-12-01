@@ -28,8 +28,12 @@ test("two clients can chat, position sprites, use OOC, roll and choices", async 
   const alice = await makeClient(browser, "Alice", ALICE, errors, failed);
   const bob = await makeClient(browser, "Bob", BOB, errors, failed);
 
-  // The joining client announces its location and character; the other answers.
+  // The joining client announces its location, character and current sprite.
   await waitForPeers(alice, ALICE, bob, BOB);
+  const chosenSprite = await alice.evaluate(() => (window as any).mo.app.local.chosenSprite);
+  await expect
+    .poll(() => bob.evaluate((name) => (window as any).mo.app.users.get(name)?.currentSprite, ALICE))
+    .toBe(chosenSprite);
 
   // Position is sent with the next message (nullpost/chat), not on select.
   await alice.selectOption("#left-panel select >> nth=0", "left");
