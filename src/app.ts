@@ -644,17 +644,20 @@ export class App {
     const own = e.sender === SELF;
     const user = this.resolveSender(e.sender);
     if (!own && user?.location && this.local && user.location !== this.local.location) return;
-    if (!own && user?.hasChoicePopup) {
-      this.sendChoiceAnswer(e.sender, "Busy", "");
-      return;
-    }
     const display = own ? (this.local?.username ?? "You") : e.sender;
     const targetLabel = e.everyone ? "everyone" : e.users.join(", ");
     this.hooks.log({ username: display, text: `gave ${targetLabel} a choice.`, system: true });
     if (own) return;
-    if (!e.everyone && !e.users.includes(this.local?.username ?? "")) return;
+
+    const targeted = e.everyone || e.users.includes(this.local?.username ?? "");
+    if (!targeted) return;
+    // A client can only show one choice at a time. Reply Busy instead of replacing it.
+    if (this.local?.hasChoicePopup || this.activeChoice) {
+      this.sendChoiceAnswer(e.sender, "Busy", "");
+      return;
+    }
     this.activeChoice = { ...e };
-    if (user) user.hasChoicePopup = true;
+    if (this.local) this.local.hasChoicePopup = true;
     const prompt = this.activeChoice;
     this.hooks.choice(prompt);
   }
@@ -1371,8 +1374,7 @@ export class App {
     const prompt = this.activeChoice;
     if (!prompt) return;
     this.activeChoice = null;
-    const user = this.users.get(prompt.sender);
-    if (user) user.hasChoicePopup = false;
+    if (this.local) this.local.hasChoicePopup = false;
     this.sendChoiceAnswer(prompt.sender, whisper, option);
     if (!whisper) void this.sendChat(option);
   }
@@ -1381,8 +1383,7 @@ export class App {
     const prompt = this.activeChoice;
     if (!prompt) return;
     this.activeChoice = null;
-    const user = this.users.get(prompt.sender);
-    if (user) user.hasChoicePopup = false;
+    if (this.local) this.local.hasChoicePopup = false;
     this.sendChoiceAnswer(prompt.sender, "Refused", "");
   }
 

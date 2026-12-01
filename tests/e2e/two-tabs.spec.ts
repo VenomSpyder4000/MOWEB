@@ -1,54 +1,8 @@
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { makeClient, say, uniqueName, waitForPeers, waitIdle } from "./helpers";
 
-type MOApp = {
-  queue: unknown[];
-  hooks: { isTextboxDisplaying: () => boolean };
-  users: Map<string, { position: string }>;
-};
-
-const suffix = Math.random().toString(36).slice(2, 6);
-const ALICE = `Alice${suffix}`.slice(0, 16);
-const BOB = `Bob${suffix}`.slice(0, 16);
-
-async function makePage(browser: Browser, name: string, errors: string[], failed: string[]): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1500, height: 900 } });
-  const page = await context.newPage();
-  page.on("pageerror", (error) => errors.push(`${name} pageerror: ${error.message}`));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`${name} console: ${message.text()}`);
-  });
-  page.on("response", (response) => {
-    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
-  });
-  await page.goto("/");
-  await expect(page.locator("#login-username")).toBeVisible();
-  return page;
-}
-
-async function login(page: Page, username: string): Promise<void> {
-  await page.locator("#login-username").fill(username);
-  await page.locator("#login-btn").click();
-  await expect(page.locator("#main-screen")).toBeVisible();
-  await expect(page.locator("#conn")).toContainText("Connected");
-}
-
-async function say(page: Page, text: string): Promise<void> {
-  await page.locator("#msg-input").fill(text);
-  await page.locator("#msg-input").press("Enter");
-}
-
-async function waitIdle(page: Page): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const app = (window as unknown as { mo: { app: MOApp } }).mo.app;
-          return app.queue.length === 0 && !app.hooks.isTextboxDisplaying();
-        }),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-}
+const ALICE = uniqueName("Alice");
+const BOB = uniqueName("Bob");
 
 async function spriteCenters(page: Page) {
   return page.evaluate(() => {
@@ -71,18 +25,11 @@ test("two clients can chat, position sprites, use OOC, roll and choices", async 
   const errors: string[] = [];
   const failed: string[] = [];
 
-  const alice = await makePage(browser, "Alice", errors, failed);
-  const bob = await makePage(browser, "Bob", errors, failed);
-  await login(alice, ALICE);
-  await login(bob, BOB);
+  const alice = await makeClient(browser, "Alice", ALICE, errors, failed);
+  const bob = await makeClient(browser, "Bob", BOB, errors, failed);
 
   // The joining client announces its location and character; the other answers.
-  await expect
-    .poll(() => alice.evaluate((name) => !!(window as any).mo.app.users.get(name), BOB))
-    .toBe(true);
-  await expect
-    .poll(() => bob.evaluate((name) => !!(window as any).mo.app.users.get(name), ALICE))
-    .toBe(true);
+  await waitForPeers(alice, ALICE, bob, BOB);
 
   // Position is sent with the next message (nullpost/chat), not on select.
   await alice.selectOption("#left-panel select >> nth=0", "left");
