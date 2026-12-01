@@ -1707,13 +1707,14 @@ export class UI implements UIHooks {
     const handle = this.openModal("Create item", body);
     cancel.addEventListener("click", handle.close);
     create.addEventListener("click", () => {
-      const combined = name.value.length + desc.value.length + link.value.length;
+      const combined =
+        name.value.length + desc.value.length + link.value.length + (this.app.local?.username.length ?? 0);
       if (!name.value.trim()) {
         this.toast("An item needs a name.", "error");
         return;
       }
       if (combined > 420) {
-        this.toast("Name + description + link must be 420 characters or fewer.", "error");
+        this.toast("Name + description + link + owner must be 420 characters or fewer.", "error");
         return;
       }
       this.app.addInventoryItem({

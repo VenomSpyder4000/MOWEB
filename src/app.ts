@@ -619,7 +619,6 @@ export class App {
     const own = e.sender === SELF;
     const user = this.resolveSender(e.sender);
     if (!own && (!user || !this.local || user.location !== this.local.location)) return;
-    if (user?.muted) return;
     const item: InventoryItem = {
       name: e.name,
       description: e.description,
@@ -1358,7 +1357,6 @@ export class App {
     if (idx >= 0) this.inventory[idx] = item;
     else this.inventory.push(item);
     this.saveInventory();
-    this.hooks.itemReceived(item);
   }
 
   deleteInventoryItem(name: string): void {
