@@ -616,6 +616,37 @@ export class UI implements UIHooks {
     this.toast("Disconnected from IRC. Reconnecting…", "error");
   }
 
+  loggedOut(): void {
+    this.restoreTitle();
+    this.pmFlag = false;
+    this.unreadPM.clear();
+    for (const backdrop of document.querySelectorAll<HTMLElement>("#modal-root .modal-backdrop")) {
+      (backdrop as HTMLElement & { __close?: () => void }).__close?.();
+    }
+    this.clearTextbox();
+    $("name-tag").textContent = "";
+    this.logEntries = [];
+    $("main-log").replaceChildren();
+    this.oocEntries = [];
+    const oocLog = document.getElementById("ooc-log");
+    if (oocLog) oocLog.replaceChildren();
+    $("main-screen").hidden = true;
+    $("login-screen").hidden = false;
+    $("status-banner").hidden = true;
+    const conn = $("conn");
+    conn.textContent = "Disconnected";
+    conn.className = "conn disconnected";
+    const status = $("login-status");
+    status.hidden = false;
+    status.className = "login-status";
+    status.textContent = "Disconnected.";
+    const username = $("login-username") as HTMLInputElement;
+    username.value =
+      this.app.settings.last_username === "YourUsernameHere" ? "" : this.app.settings.last_username;
+    this.loginChar = this.app.settings.last_character || "RedHerring";
+    this.renderLoginChar();
+  }
+
   // ------------------------------------------------------------- scene
 
   private renderScene(model: SceneModel): void {

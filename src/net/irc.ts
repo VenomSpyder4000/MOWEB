@@ -62,6 +62,7 @@ export class IRCClient {
 
   disconnect(): void {
     this.manualClose = true;
+    this.hasJoined = false;
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

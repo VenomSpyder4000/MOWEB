@@ -135,6 +135,7 @@ export interface UIHooks {
   clearTextbox(): void;
   playing(label: string): void;
   status(state: "connecting" | "connected" | "reconnecting" | "disconnected", detail?: string): void;
+  loggedOut(): void;
   notifyMention(sender: string): void;
   notifyPM(nick: string): void;
   notifyOOC(): void;
@@ -234,8 +235,14 @@ export class App {
       onDisconnected: (reason) => {
         this.connected = false;
         this.connecting = false;
+        this.users.clear();
+        this.slots.clear();
+        this.queue = [];
+        this.lastNullpost = 0;
+        this.hooks.usersChanged();
         this.hooks.disconnected();
         this.hooks.status("disconnected", reason);
+        void this.rerenderScene();
       },
       onReconnecting: (attempt, delay) => {
         this.connected = false;
@@ -315,7 +322,33 @@ export class App {
     if (this.connectingTimer !== null) window.clearTimeout(this.connectingTimer);
     this.audio.playGeneral("login");
     this.irc.sendMode(this.irc.nick, "-R");
-    await this.initLocalUser();
+    if (this.local) {
+      // Reconnect: keep the character, sprite, position, flip, dance and pending choices.
+      const local = this.local;
+      local.username = this.irc.nick || local.username;
+      const charName =
+        local.character && this.assets.characterEntry(local.character) ? local.character : this.loginCharacter;
+      const meta = await this.assets.character(charName);
+      this.charMetas.set(meta.name, meta);
+      local.character = meta.name;
+      let locationName = local.location;
+      if (!locationName || !this.assets.hasLocation(locationName)) {
+        locationName = this.assets.hasLocation(this.loginLocation) ? this.loginLocation : "Hakuryou";
+        local.location = locationName;
+      }
+      const location = this.assets.location(locationName);
+      if (location && !location.subs.includes(local.chosenSublocation)) {
+        local.chosenSublocation = this.assets.firstSublocation(locationName, this.settings.last_sublocation);
+      }
+      if (!POSITION_SET.has(local.chosenPosition)) local.chosenPosition = "center";
+      if (!meta.sprites.regions[local.chosenSprite]) {
+        const firstSprite = this.assets.spriteNames(meta)[0] ?? "4";
+        local.chosenSprite = firstSprite;
+        local.currentSprite = firstSprite;
+      }
+    } else {
+      await this.initLocalUser();
+    }
     this.hooks.connected();
     this.hooks.status("connected");
     this.hooks.localChanged();
@@ -1477,5 +1510,17 @@ export class App {
 
   disconnect(): void {
     this.irc.disconnect();
+    this.connected = false;
+    this.connecting = false;
+    this.users.clear();
+    this.slots.clear();
+    this.queue = [];
+    this.conversations.clear();
+    this.activeChoice = null;
+    this.local = null;
+    this.scene = null;
+    this.lastNullpost = 0;
+    this.hooks.usersChanged();
+    this.hooks.loggedOut();
   }
 }
