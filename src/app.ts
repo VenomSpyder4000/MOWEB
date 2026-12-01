@@ -943,6 +943,10 @@ export class App {
   }
 
   async sendChat(rawText: string): Promise<void> {
+    await this.sendChatText(rawText, true);
+  }
+
+  private async sendChatText(rawText: string, interpretCommands: boolean): Promise<void> {
     if (!this.local) return;
     if (!this.local.character) {
       this.hooks.toast("Choose a character first.", "error");
@@ -954,12 +958,14 @@ export class App {
       return;
     }
     if (!text.trim()) return;
-    if (this.handleCommandIfAny(text)) return;
-    for (const [shortcut, replacement] of Object.entries(this.settings.command_shortcuts)) {
-      if (text.startsWith(shortcut) && !this.isCommand(text)) {
-        text = replacement + text.slice(shortcut.length) + "'";
-        this.handleCommandIfAny(text);
-        return;
+    if (interpretCommands) {
+      if (this.handleCommandIfAny(text)) return;
+      for (const [shortcut, replacement] of Object.entries(this.settings.command_shortcuts)) {
+        if (text.startsWith(shortcut) && !this.isCommand(text)) {
+          text = replacement + text.slice(shortcut.length) + "'";
+          this.handleCommandIfAny(text);
+          return;
+        }
       }
     }
     const payload = this.buildChatPayload(text);
@@ -1134,7 +1140,7 @@ export class App {
           return;
         }
         this.setColor(m[1]);
-        await this.sendChat(m[2]);
+        await this.sendChatText(m[2], false);
         if (this.local) this.local.pendingColor = "normal";
         this.hooks.localChanged();
         return;
@@ -1388,7 +1394,7 @@ export class App {
     this.activeChoice = null;
     if (this.local) this.local.hasChoicePopup = false;
     this.sendChoiceAnswer(prompt.sender, whisper, option);
-    if (!whisper) void this.sendChat(option);
+    if (!whisper) void this.sendChatText(option, false);
   }
 
   refuseChoice(): void {

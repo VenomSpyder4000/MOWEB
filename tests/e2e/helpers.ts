@@ -75,6 +75,31 @@ export async function waitForOoc(page: Page, text: string): Promise<void> {
     .toBe(true);
 }
 
+export async function installAudioSpy(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    (window as any).__audioPlayed = [];
+    const originalPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      (window as any).__audioPlayed.push(this.src);
+      return originalPlay.call(this).catch(() => undefined);
+    };
+  });
+}
+
+export async function clearAudio(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as any).__audioPlayed = [];
+  });
+}
+
+export async function audioSources(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as any).__audioPlayed as string[]);
+}
+
+export async function waitForAudio(page: Page, suffix: string): Promise<void> {
+  await expect.poll(async () => (await audioSources(page)).some((src) => src.endsWith(suffix))).toBe(true);
+}
+
 export async function waitIdle(page: Page): Promise<void> {
   await expect
     .poll(
