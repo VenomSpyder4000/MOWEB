@@ -56,6 +56,23 @@ export async function say(page: Page, text: string): Promise<void> {
   await page.locator("#msg-input").press("Enter");
 }
 
+export async function sendOoc(page: Page, text: string): Promise<void> {
+  const input = page.locator('#right-panel input[placeholder^="OOC"]');
+  await input.fill(text);
+  await input.press("Enter");
+}
+
+export async function waitForOoc(page: Page, text: string): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (expected) => (window as any).mo.ui.oocEntries.some((entry: { text: string }) => entry.text === expected),
+        text,
+      ),
+    )
+    .toBe(true);
+}
+
 export async function waitIdle(page: Page): Promise<void> {
   await expect
     .poll(

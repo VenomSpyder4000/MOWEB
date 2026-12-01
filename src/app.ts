@@ -815,11 +815,12 @@ export class App {
   private updateSlotsForUser(user: UserState): void {
     if (!user.location) return;
     const inCurrent = this.scene && user.location === this.scene.location && user.sublocation === this.scene.sublocation;
-    if (inCurrent) {
+    if (inCurrent && !user.muted) {
       this.placeUser(user);
       void this.rerenderScene();
     } else {
       this.removeUserFromSlots(user.username);
+      if (inCurrent) void this.rerenderScene();
     }
   }
 

@@ -632,7 +632,7 @@ export class UI implements UIHooks {
       fg.hidden = true;
     } else {
       cg.hidden = true;
-      for (const id of ["slot-left", "slot-center", "slot-right", "slot-overlay"]) $(id).hidden = false;
+      // applySlot already shows only the slots that have a user; do not un-hide empty ones.
       if (model.foreground) fg.hidden = false;
     }
   }
