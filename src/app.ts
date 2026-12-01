@@ -1034,6 +1034,7 @@ export class App {
     if (!this.local) return;
     if (!this.assets.location(this.local.location!)?.subs.includes(sub)) return;
     this.local.chosenSublocation = sub;
+    this.settingsStore.set("last_sublocation", sub);
     this.hooks.localChanged();
   }
 

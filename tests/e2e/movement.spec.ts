@@ -53,6 +53,10 @@ test("/subloc updates the preview and /move resets it before the next chat", asy
   await expect
     .poll(() => alice.evaluate(() => (window as any).mo.app.local.chosenSublocation))
     .toBe(alt);
+  await alice.evaluate(
+    (sub) => (window as any).mo.app.settingsStore.set("last_sublocation", sub),
+    firstSub,
+  );
   await say(alice, "/move Hakuryou");
   await expect(alice.locator("#main-log")).toContainText("moved to Hakuryou.");
   await expect
