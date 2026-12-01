@@ -1170,12 +1170,17 @@ export class App {
       }
       case "subloc": {
         if (!this.local) return;
+        const query = arg.trim();
+        if (!query) {
+          this.hooks.toast("Usage: /subloc <name>", "error");
+          return;
+        }
         const loc = this.assets.location(this.local.location!);
         if (!loc) return;
-        const exact = loc.subs.find((s) => s === arg.trim());
-        const sub = exact ?? loc.subs.find((s) => s.toLowerCase().includes(arg.trim().toLowerCase()));
+        const exact = loc.subs.find((s) => s === query);
+        const sub = exact ?? loc.subs.find((s) => s.toLowerCase().includes(query.toLowerCase()));
         if (!sub) {
-          this.hooks.toast(`No sublocation matches "${arg.trim()}".`, "error");
+          this.hooks.toast(`No sublocation matches "${query}".`, "error");
           return;
         }
         this.setSublocation(sub);
