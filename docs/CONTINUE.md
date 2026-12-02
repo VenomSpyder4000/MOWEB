@@ -12,7 +12,7 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-02, commit `703c2d3`)
+## 1. Status snapshot (checked 2026-12-02, commit `319c4cf`)
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -20,12 +20,14 @@ upstream code disagree, upstream code wins.
   installs. Generated `public/assets` stays tracked on purpose.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
   Playwright.
-- E2E: 22 Playwright tests across 14 specs. One worker, isolated contexts per client, console
+- E2E: 27 Playwright tests across 17 specs. One worker, isolated contexts per client, console
   errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
   golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
   dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
   reconnect/re-announce, manual logout/login, PART/NICK/self-KICK, the Narrator overlay, CG
-  sprites hiding the normal slots, and character select/favorites (including Alt+P).
+  sprites hiding the normal slots, character select/favorites (including Alt+P), mentions,
+  NSFW/spoiler censor fallbacks, direct music URLs, the music tree/search, `/refresh`, Alt+R
+  and `/random`.
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
 - Bug fix: sprite positions. Slots are now full-stage (800x600) layers and each sprite is
@@ -39,10 +41,17 @@ upstream code disagree, upstream code wins.
   renders in the overlay above the foreground; a CG-flagged sprite hides every normal slot.
 - Character select works from the login screen and in-game; right-clicking toggles a favorite;
   favorites persist and reorder sublocations; Alt+P is login-aware.
+- Mentions follow the upstream rule (`@name`, or `@name ` anywhere in the message) and play the
+  notification sound. NSFW/spoiler sprites fall back to RedHerring's placeholders and respect
+  their toggles and the spoiler-series whitelist.
+- Direct music URLs play locally and are broadcast; Stop is broadcast too. The music tree renders
+  sections/subsections, supports `[section` and `<subsection` searches, and plays tracks;
+  `/refresh` and Alt+R reload assets, and `/random char|subloc` works (the no-music-list case is
+  reported). The music tree is tested with an in-memory list because no `musiclist.txt` ships.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
 - `tsc --noEmit` clean; `npm test` 20/20 (protocol layer only); `vite build` succeeds;
-  `npm run test:e2e` 22/22.
+  `npm run test:e2e` 27/27.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
@@ -58,10 +67,7 @@ upstream code disagree, upstream code wins.
   `gold` sound is gone).
 
 ### Implemented in code but NOT yet exercised (treat as unverified)
-- `/random` and `/refresh`.
-- Music: direct audio and YouTube iframe, music list and search.
-- Spoiler/NSFW handling (the shipped characters have no flagged sprites).
-- Mention notifications and the Alt+R refresh shortcut (Alt+P and Alt+i are covered).
+- YouTube iframe playback (requires the external YouTube API and network access).
 - Interop with a real IRC network and the desktop client.
 
 Headless runs also cannot prove sound is audible.
@@ -207,7 +213,7 @@ Rules of thumb:
 added, this file is tracked. Remaining security follow-ups are the leaked `ass` keys and the
 `npm audit` advisories.
 
-**2. Lock in what works with automation.** Done: `tests/e2e/` has 22 tests and CI runs
+**2. Lock in what works with automation.** Done: `tests/e2e/` has 27 tests and CI runs
 `npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
 contexts after each test; real console errors and HTTP 4xx responses still fail the run.
 
@@ -215,8 +221,9 @@ contexts after each test; real console errors and HTTP 4xx responses still fail 
 whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/move` and
 `/subloc`, `/clear`, `/color` and `>` greentext, PM send/receive and the unread tint, inventory
 present/receive, settings persistence, reconnect/re-announce, logout/login, PART/NICK/
-self-KICK, the Narrator overlay, CG hiding, and character select/favorites. Remaining: music,
-spoiler/NSFW, mention notifications, the Alt+R refresh shortcut, `/random`, and `/refresh`.
+self-KICK, the Narrator overlay, CG hiding, character select/favorites, mentions, NSFW/
+spoiler, direct music URLs, the music tree/search, `/refresh`, Alt+R and `/random`. Remaining:
+YouTube playback, then real-client interop.
 
 **4. Interop with the real desktop client.** Run the desktop client (Python 3.6+, Kivy; see
 upstream CONTRIBUTING.md) against the same local IRC channel and confirm both directions
@@ -224,8 +231,8 @@ render identically: IC, nullposts, colors, SFX, LOOC, rolls, items, choices. Rec
 `docs/interop.md` and fix any difference in the web client.
 
 **5. Content.** Replace the two-character asset set with a configurable asset host (base URL
-setting; lazy-load atlases; keep the character index small). Add a `musiclist.txt` (UTF-16) to
-JSON converter in `build-assets.mjs` (grammar in brief section 5.4).
+setting; lazy-load atlases; keep the character index small). The `musiclist.txt` (UTF-16) to
+JSON converter already exists in `build-assets.mjs`; add a real `musiclist.txt` if desired.
 
 **6. DLC import.** "Import character .zip" via a file picker (JSZip, store in IndexedDB, merge
 into the character index). No network fetches of user-supplied links.
