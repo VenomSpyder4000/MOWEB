@@ -110,11 +110,11 @@ export class AudioManager {
   readonly music = new MusicPlayer(() => this.musicVolume);
 }
 
-const MUSIC_EXTENSIONS = ["mp3", "wav", "ogg", "flac", "watch"];
+const MUSIC_EXTENSIONS = ["mp3", "wav", "ogg", "flac"];
 
 export function isPlayableMusicUrl(url: string): boolean {
   const lower = url.toLowerCase();
-  return MUSIC_EXTENSIONS.some((ext) => lower.includes(ext));
+  return MUSIC_EXTENSIONS.some((ext) => lower.includes(ext)) || youtubeId(url) !== null;
 }
 
 function normalizeMusicUrl(url: string): string {
@@ -132,10 +132,12 @@ function normalizeMusicUrl(url: string): string {
 function youtubeId(url: string): string | null {
   try {
     const u = new URL(url);
-    if (u.hostname.includes("youtu.be")) return u.pathname.slice(1) || null;
-    if (u.hostname.includes("youtube.com")) {
+    const host = u.hostname.toLowerCase();
+    if (host === "youtu.be" || host.endsWith(".youtu.be")) return u.pathname.slice(1) || null;
+    if (host === "youtube.com" || host.endsWith(".youtube.com")) {
       if (u.pathname === "/watch") return u.searchParams.get("v");
       if (u.pathname.startsWith("/embed/")) return u.pathname.split("/")[2] ?? null;
+      if (u.pathname.startsWith("/shorts/")) return u.pathname.split("/")[2] ?? null;
     }
   } catch {
     // fall through
@@ -201,12 +203,8 @@ export class MusicPlayer {
     this.stop();
     const normalized = normalizeMusicUrl(url);
     try {
-      if (normalized.toLowerCase().includes("watch") || normalized.includes("youtu")) {
-        const id = youtubeId(normalized);
-        if (!id) {
-          this.onError?.("Could not read that YouTube link.");
-          return;
-        }
+      const id = youtubeId(normalized);
+      if (id) {
         await this.playYouTube(id);
       } else {
         await this.playAudio(normalized);

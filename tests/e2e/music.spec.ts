@@ -120,3 +120,55 @@ test("music list sections, subsections and search filter tracks", async ({ brows
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);
 });
+
+test("YouTube links use the iframe player while watch.mp3 stays audio", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const aliceNick = uniqueName("Alice");
+  const alice = await makePage(browser, "Alice", errors, failed, installAudioSpy);
+  await login(alice, aliceNick);
+  const musicUrl = await alice.evaluate(
+    () => new URL("assets/sounds/general/login.mp3", window.location.href).href,
+  );
+  await alice.locator('#right-tabs button[data-tab="music"]').click();
+  const input = alice.locator('#right-panel input[placeholder^="https://"]');
+  const play = alice.locator("#right-panel .music-controls button", { hasText: "Play" });
+  const stop = alice.locator("#right-panel .music-controls button", { hasText: "Stop" });
+
+  await input.fill(`${musicUrl}?watch=1`);
+  await clearAudio(alice);
+  await play.click();
+  await expect(alice.locator("#playing")).toContainText("Playing: URL Track");
+  await waitForAudio(alice, "login.mp3?watch=1");
+  await stop.click();
+  await expect(alice.locator("#playing")).toHaveText("Playing: ");
+
+  await alice.evaluate(() => {
+    const w = window as any;
+    w.__ytIds = [];
+    w.YT = {
+      Player: class {
+        constructor(_element: HTMLElement, options: any) {
+          w.__ytIds.push(options.videoId);
+          window.setTimeout(() => options.events.onReady({ target: this }), 0);
+        }
+        setVolume() {}
+        loadVideoById(id: string) {
+          w.__ytIds.push(id);
+        }
+        stopVideo() {}
+        destroy() {}
+      },
+    };
+  });
+  await input.fill("https://youtu.be/dQw4w9WgXcQ");
+  await play.click();
+  await expect(alice.locator("#playing")).toContainText("Playing: URL Track");
+  await expect(alice.locator(".yt-player")).toHaveCount(1);
+  expect(await alice.evaluate(() => (window as any).__ytIds)).toEqual(["dQw4w9WgXcQ"]);
+  await stop.click();
+  await expect(alice.locator("#playing")).toHaveText("Playing: ");
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
