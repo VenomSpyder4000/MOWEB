@@ -340,7 +340,7 @@ export class UI implements UIHooks {
       const kb = this.app.settings.keybindings;
       if (key === kb.open_character_select) {
         e.preventDefault();
-        void this.openCharacterSelect(false);
+        void this.openCharacterSelect(!this.app.local);
       } else if (key === kb.open_inventory) {
         e.preventDefault();
         this.openInventory();
