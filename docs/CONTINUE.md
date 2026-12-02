@@ -12,7 +12,7 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-02, commit `b48ad10`)
+## 1. Status snapshot (checked 2026-12-02, commit `703c2d3`)
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -20,12 +20,12 @@ upstream code disagree, upstream code wins.
   installs. Generated `public/assets` stays tracked on purpose.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
   Playwright.
-- E2E: 21 Playwright tests across 13 specs. One worker, isolated contexts per client, console
+- E2E: 22 Playwright tests across 14 specs. One worker, isolated contexts per client, console
   errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
   golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
   dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
-  reconnect/re-announce, manual logout/login, PART/NICK/self-KICK, the Narrator overlay, and
-  CG sprites hiding the normal slots.
+  reconnect/re-announce, manual logout/login, PART/NICK/self-KICK, the Narrator overlay, CG
+  sprites hiding the normal slots, and character select/favorites (including Alt+P).
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
 - Bug fix: sprite positions. Slots are now full-stage (800x600) layers and each sprite is
@@ -37,10 +37,12 @@ upstream code disagree, upstream code wins.
   on every client; a self-KICK returns the victim to the login screen with the reason.
 - Character changes reset a remote user's sprite to the new character's first sprite. Narrator
   renders in the overlay above the foreground; a CG-flagged sprite hides every normal slot.
+- Character select works from the login screen and in-game; right-clicking toggles a favorite;
+  favorites persist and reorder sublocations; Alt+P is login-aware.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
 - `tsc --noEmit` clean; `npm test` 20/20 (protocol layer only); `vite build` succeeds;
-  `npm run test:e2e` 16/16.
+  `npm run test:e2e` 22/22.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
@@ -57,11 +59,9 @@ upstream code disagree, upstream code wins.
 
 ### Implemented in code but NOT yet exercised (treat as unverified)
 - `/random` and `/refresh`.
-- Character select modal and favorites (the reconnect test changes character through the app
-  API, not the UI).
 - Music: direct audio and YouTube iframe, music list and search.
 - Spoiler/NSFW handling (the shipped characters have no flagged sprites).
-- Mention notifications and Alt-key shortcuts.
+- Mention notifications and the Alt+R refresh shortcut (Alt+P and Alt+i are covered).
 - Interop with a real IRC network and the desktop client.
 
 Headless runs also cannot prove sound is audible.
@@ -207,7 +207,7 @@ Rules of thumb:
 added, this file is tracked. Remaining security follow-ups are the leaked `ass` keys and the
 `npm audit` advisories.
 
-**2. Lock in what works with automation.** Done: `tests/e2e/` has 21 tests and CI runs
+**2. Lock in what works with automation.** Done: `tests/e2e/` has 22 tests and CI runs
 `npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
 contexts after each test; real console errors and HTTP 4xx responses still fail the run.
 
@@ -215,8 +215,8 @@ contexts after each test; real console errors and HTTP 4xx responses still fail 
 whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/move` and
 `/subloc`, `/clear`, `/color` and `>` greentext, PM send/receive and the unread tint, inventory
 present/receive, settings persistence, reconnect/re-announce, logout/login, PART/NICK/
-self-KICK, the Narrator overlay, and CG hiding. Remaining: character select/favorites, music,
-spoiler/NSFW, mention notifications, Alt shortcuts, `/random`, and `/refresh`.
+self-KICK, the Narrator overlay, CG hiding, and character select/favorites. Remaining: music,
+spoiler/NSFW, mention notifications, the Alt+R refresh shortcut, `/random`, and `/refresh`.
 
 **4. Interop with the real desktop client.** Run the desktop client (Python 3.6+, Kivy; see
 upstream CONTRIBUTING.md) against the same local IRC channel and confirm both directions
