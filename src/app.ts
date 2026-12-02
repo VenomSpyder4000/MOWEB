@@ -584,7 +584,12 @@ export class App {
     const exists = await this.assets.hasCharacter(e.character);
     const meta = exists ? await this.assets.character(e.character) : await this.assets.character("RedHerring");
     user.character = meta.name;
-    if (!exists) user.currentSprite = "4";
+    if (!exists) {
+      user.currentSprite = "4";
+    } else if (!meta.sprites.regions[user.currentSprite]) {
+      // A character change makes the old character's sprite names invalid.
+      user.currentSprite = this.assets.spriteNames(meta)[0] ?? "4";
+    }
     this.removeUserFromSlots(user.username);
     this.updateSlotsForUser(user);
     this.maybeAddDLC(e.character, e.link, e.version, exists);

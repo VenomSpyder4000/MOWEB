@@ -5,6 +5,22 @@ async function flipTransform(page: import("@playwright/test").Page, slot: string
   return page.locator(`${slot} .sprite`).evaluate((element) => (element as HTMLElement).style.transform);
 }
 
+function slotFor(page: import("./fixtures").Page, nick: string): Promise<string | null> {
+  return page.evaluate((name) => {
+    const app = (window as any).mo.app;
+    const slots = app.slots as Map<
+      string,
+      { left: string[]; center: string[]; right: string[]; overlay: string[] }
+    >;
+    for (const lists of slots.values()) {
+      for (const slot of ["left", "center", "right", "overlay"] as const) {
+        if (lists[slot].includes(name)) return slot;
+      }
+    }
+    return null;
+  }, nick);
+}
+
 test.describe("nullposts, flip and dance", () => {
   test("an empty nullpost applies flip without posting chat", async ({ browser }) => {
     const errors: string[] = [];
@@ -79,6 +95,68 @@ test.describe("nullposts, flip and dance", () => {
     await alice.locator("#msg-input").press("Enter");
     await expect.poll(() => bob.evaluate(() => (window as any).mo.app.local.spriteOption)).toBe(1);
     await expect.poll(() => flipTransform(bob, "#slot-right")).not.toContain("scaleX(-1)");
+
+    expect(errors, errors.join("\n")).toEqual([]);
+    expect(failed, failed.join("\n")).toEqual([]);
+  });
+
+  test("the Narrator draws in the overlay above the foreground", async ({ browser }) => {
+    const errors: string[] = [];
+    const failed: string[] = [];
+    const aliceNick = uniqueName("Alice");
+    const bobNick = uniqueName("Bob");
+    const alice = await makeClient(browser, "Alice", aliceNick, errors, failed);
+    const bob = await makeClient(browser, "Bob", bobNick, errors, failed);
+    await waitForPeers(alice, aliceNick, bob, bobNick);
+
+    await bob.evaluate(async () => {
+      await (window as any).mo.app.selectCharacter("Narrator");
+    });
+    await expect
+      .poll(() => alice.evaluate((nick) => (window as any).mo.app.users.get(nick)?.character, bobNick))
+      .toBe("Narrator");
+    await expect.poll(() => slotFor(alice, bobNick)).toBe("overlay");
+    await expect(alice.locator("#slot-overlay")).toBeVisible();
+    await expect(alice.locator("#slot-overlay .sprite")).toHaveCSS("background-image", /Narrator/);
+    await expect(bob.locator("#slot-overlay")).toBeVisible();
+    await expect(bob.locator("#slot-overlay .sprite")).toHaveCSS("background-image", /Narrator/);
+
+    const zOverlay = await alice
+      .locator("#slot-overlay")
+      .evaluate((element) => Number.parseInt(getComputedStyle(element).zIndex, 10));
+    const zForeground = await alice
+      .locator("#stage-fg")
+      .evaluate((element) => Number.parseInt(getComputedStyle(element).zIndex, 10));
+    expect(zOverlay).toBeGreaterThan(zForeground);
+
+    expect(errors, errors.join("\n")).toEqual([]);
+    expect(failed, failed.join("\n")).toEqual([]);
+  });
+
+  test("a CG-flagged sprite hides the other stage slots", async ({ browser }) => {
+    const errors: string[] = [];
+    const failed: string[] = [];
+    const aliceNick = uniqueName("Alice");
+    const bobNick = uniqueName("Bob");
+    const alice = await makeClient(browser, "Alice", aliceNick, errors, failed);
+    const bob = await makeClient(browser, "Bob", bobNick, errors, failed);
+    await waitForPeers(alice, aliceNick, bob, bobNick);
+
+    // The shipped test assets have no CG sprite, so flag one on the observer.
+    await alice.evaluate(async () => {
+      const app = (window as any).mo.app;
+      const meta = await app.assets.character("RedHerring");
+      if (!meta.cg.includes("2")) meta.cg.push("2");
+    });
+    await bob.evaluate(() => (window as any).mo.app.selectSprite("2"));
+    await say(bob, "cg test");
+
+    await expect(alice.locator("#stage-cg")).toBeVisible();
+    await expect(alice.locator("#stage-cg")).toHaveCSS("background-image", /RedHerring\/sprites-0\.png/);
+    for (const id of ["#slot-left", "#slot-center", "#slot-right", "#slot-overlay"]) {
+      await expect(alice.locator(id)).toBeHidden();
+    }
+    await expect(alice.locator("#stage-fg")).toBeHidden();
 
     expect(errors, errors.join("\n")).toEqual([]);
     expect(failed, failed.join("\n")).toEqual([]);
