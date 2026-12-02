@@ -12,7 +12,7 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-02, commit `d636680`)
+## 1. Status snapshot (checked 2026-12-02, commit `9db4dd0`)
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -20,14 +20,15 @@ upstream code disagree, upstream code wins.
   installs. Generated `public/assets` stays tracked on purpose.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
   Playwright.
-- E2E: 28 Playwright tests across 18 specs. One worker, isolated contexts per client, console
+- E2E: 29 Playwright tests across 18 specs. One worker, isolated contexts per client, console
   errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
   golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
   dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
   reconnect/re-announce, manual logout/login, PART/NICK/self-KICK, the Narrator overlay, CG
   sprites hiding the normal slots, character select/favorites (including Alt+P), mentions,
   NSFW/spoiler censor fallbacks, direct music URLs, the music tree/search, `/refresh`, Alt+R,
-  `/random`, live-region log semantics and reduced-motion text rendering.
+  `/random`, live-region log semantics, reduced-motion text rendering, and the YouTube/audio
+  player split.
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
 - Bug fix: sprite positions. Slots are now full-stage (800x600) layers and each sprite is
@@ -52,10 +53,13 @@ upstream code disagree, upstream code wins.
   status are live regions, and `prefers-reduced-motion: reduce` renders textbox text instantly.
 - Dependencies: Vitest was upgraded from 2.x to 5.1.2, removing its bundled vulnerable Vite 5,
   esbuild and tinypool copies. `npm audit` now reports zero vulnerabilities.
+- Bug fix: YouTube detection. `youtu.be`, `watch`, `embed` and `shorts` links are recognized by
+  host, while ordinary audio URLs containing `watch` stay on the audio player. The iframe path
+  is tested with a stubbed `YT.Player`.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
-- `tsc --noEmit` clean; `npm test` 20/20 (protocol layer only); `vite build` succeeds;
-  `npm run test:e2e` 28/28.
+- `tsc --noEmit` clean; `npm test` 23/23 (protocol and audio URL detection); `vite build`
+  succeeds; `npm run test:e2e` 29/29.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
@@ -71,8 +75,9 @@ upstream code disagree, upstream code wins.
   `gold` sound is gone).
 
 ### Implemented in code but NOT yet exercised (treat as unverified)
-- YouTube iframe playback (requires the external YouTube API and network access).
-- Interop with a real IRC network and the desktop client.
+- Live YouTube iframe playback against the real API (the integration is covered with a stubbed
+  player; hosted audio is exercised).
+- Interop with a real IRC network and the desktop client; see `docs/interop.md`.
 
 Headless runs also cannot prove sound is audible.
 
@@ -81,8 +86,8 @@ Headless runs also cannot prove sound is audible.
   characters).
 - Remaining accessibility work: focus management in modals, a reduced-motion path for rainbow
   effects, narrow-screen layout, and touch alternatives for right-click/double-click.
-- Unit tests beyond `tests/protocol.test.ts`: `app.ts`, `ui.ts`, `assets.ts`, `audio.ts`,
-  `settings.ts` and `irc.ts` are covered by e2e flows but not by unit tests.
+- Unit tests beyond `tests/protocol.test.ts` and `tests/audio.test.ts`: `app.ts`, `ui.ts`,
+  `assets.ts`, `settings.ts` and `irc.ts` are covered by e2e flows but not by unit tests.
 - Only RedHerring, Narrator and the Hakuryou location ship; no music list.
 - Never tested against a real IRC network or the real desktop client.
 
@@ -216,7 +221,7 @@ Rules of thumb:
 added, this file is tracked, and `npm audit` is clean after the Vitest upgrade. The remaining
 security follow-up is the leaked `ass` keys.
 
-**2. Lock in what works with automation.** Done: `tests/e2e/` has 28 tests and CI runs
+**2. Lock in what works with automation.** Done: `tests/e2e/` has 29 tests and CI runs
 `npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
 contexts after each test; real console errors and HTTP 4xx responses still fail the run.
 
@@ -226,12 +231,14 @@ whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/mov
 present/receive, settings persistence, reconnect/re-announce, logout/login, PART/NICK/
 self-KICK, the Narrator overlay, CG hiding, character select/favorites, mentions, NSFW/
 spoiler, direct music URLs, the music tree/search, `/refresh`, Alt+R, `/random`, live-region
-semantics and reduced-motion text. Remaining: YouTube playback, then real-client interop.
+semantics, reduced-motion text and the stubbed YouTube player path. Remaining: live YouTube
+playback, then real-client interop.
 
-**4. Interop with the real desktop client.** Run the desktop client (Python 3.6+, Kivy; see
-upstream CONTRIBUTING.md) against the same local IRC channel and confirm both directions
-render identically: IC, nullposts, colors, SFX, LOOC, rolls, items, choices. Record results in
-`docs/interop.md` and fix any difference in the web client.
+**4. Interop with the real desktop client.** `docs/interop.md` records protocol-parser parity
+against the upstream Python classes. Run the desktop client (Python 3.6+, Kivy; see upstream
+CONTRIBUTING.md) against the same local IRC channel and confirm both directions render
+identically: IC, nullposts, colors, SFX, LOOC, rolls, items, choices. Update `docs/interop.md`
+and fix any difference in the web client.
 
 **5. Content.** Replace the two-character asset set with a configurable asset host (base URL
 setting; lazy-load atlases; keep the character index small). The `musiclist.txt` (UTF-16) to
