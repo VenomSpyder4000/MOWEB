@@ -12,7 +12,7 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-02, commit `319c4cf`)
+## 1. Status snapshot (checked 2026-12-02, commit `d636680`)
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -20,14 +20,14 @@ upstream code disagree, upstream code wins.
   installs. Generated `public/assets` stays tracked on purpose.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
   Playwright.
-- E2E: 27 Playwright tests across 17 specs. One worker, isolated contexts per client, console
+- E2E: 28 Playwright tests across 18 specs. One worker, isolated contexts per client, console
   errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
   golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
   dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
   reconnect/re-announce, manual logout/login, PART/NICK/self-KICK, the Narrator overlay, CG
   sprites hiding the normal slots, character select/favorites (including Alt+P), mentions,
-  NSFW/spoiler censor fallbacks, direct music URLs, the music tree/search, `/refresh`, Alt+R
-  and `/random`.
+  NSFW/spoiler censor fallbacks, direct music URLs, the music tree/search, `/refresh`, Alt+R,
+  `/random`, live-region log semantics and reduced-motion text rendering.
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
 - Bug fix: sprite positions. Slots are now full-stage (800x600) layers and each sprite is
@@ -48,10 +48,14 @@ upstream code disagree, upstream code wins.
   sections/subsections, supports `[section` and `<subsection` searches, and plays tracks;
   `/refresh` and Alt+R reload assets, and `/random char|subloc` works (the no-music-list case is
   reported). The music tree is tested with an in-memory list because no `musiclist.txt` ships.
+- Accessibility: the chat, OOC and PM logs expose `role="log"`/`aria-live`, the toast and login
+  status are live regions, and `prefers-reduced-motion: reduce` renders textbox text instantly.
+- Dependencies: Vitest was upgraded from 2.x to 5.1.2, removing its bundled vulnerable Vite 5,
+  esbuild and tinypool copies. `npm audit` now reports zero vulnerabilities.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
 - `tsc --noEmit` clean; `npm test` 20/20 (protocol layer only); `vite build` succeeds;
-  `npm run test:e2e` 27/27.
+  `npm run test:e2e` 28/28.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
@@ -75,7 +79,8 @@ Headless runs also cannot prove sound is audible.
 ### Not implemented or missing
 - Character **zip import** for DLC (no zip handling; the DLC modal only lists advertised
   characters).
-- Accessibility basics: no `aria-live` for new messages, no `prefers-reduced-motion` handling.
+- Remaining accessibility work: focus management in modals, a reduced-motion path for rainbow
+  effects, narrow-screen layout, and touch alternatives for right-click/double-click.
 - Unit tests beyond `tests/protocol.test.ts`: `app.ts`, `ui.ts`, `assets.ts`, `audio.ts`,
   `settings.ts` and `irc.ts` are covered by e2e flows but not by unit tests.
 - Only RedHerring, Narrator and the Hakuryou location ship; no music list.
@@ -84,16 +89,14 @@ Headless runs also cannot prove sound is audible.
 ### Security follow-ups
 - `ass`/`ass.pub` were committed in history and removed from HEAD. Rotate them and, with the
   repository owner's approval, purge history before publishing.
-- `npm audit` reports 6 advisories (3 moderate, 1 high, 2 critical). Review and update the
-  affected dependencies.
+- `npm audit` is clean after upgrading Vitest to 5.1.2.
 
 ## 2. Do these first
 
 1. Run `npm ci`, `npx tsc --noEmit`, `npm test`, `npm run build`, and `npm run test:e2e`.
    A fresh machine also needs `npx playwright install chromium`.
 2. Get owner approval, then rotate the leaked `ass` keys and purge them from git history.
-3. Review the `npm audit` advisories.
-4. Continue with the remaining unverified features in section 6, then real-client interop.
+3. Continue with the remaining unverified features in section 6, then real-client interop.
 
 ## 3. Architecture map
 
@@ -210,10 +213,10 @@ Rules of thumb:
 ## 6. What to do next (in order)
 
 **1. Hygiene (section 2).** Done: `.gitignore` hardened, duplicate README removed, LICENSE
-added, this file is tracked. Remaining security follow-ups are the leaked `ass` keys and the
-`npm audit` advisories.
+added, this file is tracked, and `npm audit` is clean after the Vitest upgrade. The remaining
+security follow-up is the leaked `ass` keys.
 
-**2. Lock in what works with automation.** Done: `tests/e2e/` has 27 tests and CI runs
+**2. Lock in what works with automation.** Done: `tests/e2e/` has 28 tests and CI runs
 `npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
 contexts after each test; real console errors and HTTP 4xx responses still fail the run.
 
@@ -222,8 +225,8 @@ whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/mov
 `/subloc`, `/clear`, `/color` and `>` greentext, PM send/receive and the unread tint, inventory
 present/receive, settings persistence, reconnect/re-announce, logout/login, PART/NICK/
 self-KICK, the Narrator overlay, CG hiding, character select/favorites, mentions, NSFW/
-spoiler, direct music URLs, the music tree/search, `/refresh`, Alt+R and `/random`. Remaining:
-YouTube playback, then real-client interop.
+spoiler, direct music URLs, the music tree/search, `/refresh`, Alt+R, `/random`, live-region
+semantics and reduced-motion text. Remaining: YouTube playback, then real-client interop.
 
 **4. Interop with the real desktop client.** Run the desktop client (Python 3.6+, Kivy; see
 upstream CONTRIBUTING.md) against the same local IRC channel and confirm both directions
@@ -237,9 +240,9 @@ JSON converter already exists in `build-assets.mjs`; add a real `musiclist.txt` 
 **6. DLC import.** "Import character .zip" via a file picker (JSZip, store in IndexedDB, merge
 into the character index). No network fetches of user-supplied links.
 
-**7. Quality.** `aria-live` for the log, focus management in modals, reduced-motion for
-rainbow, narrow-screen layout (stack panels), touch alternatives for right-click and
-double-click.
+**7. Quality.** Done: `aria-live` log/OOC/PM regions and reduced-motion text rendering. Remaining:
+focus management in modals, reduced-motion for rainbow, narrow-screen layout (stack panels),
+touch alternatives for right-click and double-click.
 
 **8. Structure and tooling.** Split `app.ts` and `ui.ts`; add ESLint and Prettier.
 
