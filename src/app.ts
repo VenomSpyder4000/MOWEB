@@ -135,7 +135,7 @@ export interface UIHooks {
   clearTextbox(): void;
   playing(label: string): void;
   status(state: "connecting" | "connected" | "reconnecting" | "disconnected", detail?: string): void;
-  loggedOut(): void;
+  loggedOut(message?: string): void;
   notifyMention(sender: string): void;
   notifyPM(nick: string): void;
   notifyOOC(): void;
@@ -225,6 +225,8 @@ export class App {
       onPart: (nick) => this.onLeave(nick),
       onQuit: (nick) => this.onLeave(nick),
       onKick: (nick) => this.onLeave(nick),
+      onSelfKicked: (reason) =>
+        this.disconnect(reason ? `You were kicked from ${this.irc.channel}: ${reason}` : "You were kicked from the channel."),
       onNick: (oldNick, newNick) => this.onNickChange(oldNick, newNick),
       onNames: (nicks) => this.onNames(nicks),
       onNickInUse: (nick) => this.hooks.toast(`Username ${nick} is already in use. Pick another name.`, "error"),
@@ -1508,7 +1510,7 @@ export class App {
     this.hooks.clearTextbox();
   }
 
-  disconnect(): void {
+  disconnect(message = "Disconnected."): void {
     this.irc.disconnect();
     this.connected = false;
     this.connecting = false;
@@ -1521,6 +1523,6 @@ export class App {
     this.scene = null;
     this.lastNullpost = 0;
     this.hooks.usersChanged();
-    this.hooks.loggedOut();
+    this.hooks.loggedOut(message);
   }
 }

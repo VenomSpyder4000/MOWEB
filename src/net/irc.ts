@@ -24,6 +24,7 @@ export interface IRCHandlers {
   onPart?: (nick: string) => void;
   onQuit?: (nick: string) => void;
   onKick?: (nick: string) => void;
+  onSelfKicked?: (reason: string) => void;
   onNick?: (oldNick: string, newNick: string) => void;
   onNames?: (nicks: string[]) => void;
   onNickInUse?: (suggested: string) => void;
@@ -254,18 +255,36 @@ export class IRCClient {
         }
         break;
       }
-      case "PART":
+      case "PART": {
+        const channel = (params[0] ?? "").toLowerCase();
+        if (channel !== (this.config?.channel ?? "").toLowerCase()) break;
         this.handlers.onPart?.(nick);
         break;
+      }
       case "QUIT":
         this.handlers.onQuit?.(nick);
         break;
-      case "KICK":
-        this.handlers.onKick?.(params[1] ?? nick);
+      case "KICK": {
+        const channel = (params[0] ?? "").toLowerCase();
+        if (channel !== (this.config?.channel ?? "").toLowerCase()) break;
+        const victim = params[1] ?? nick;
+        if (victim.toLowerCase() === (this.config?.nick ?? "").toLowerCase()) {
+          this.hasJoined = false;
+          this.handlers.onSelfKicked?.(trailing ?? "");
+        } else {
+          this.handlers.onKick?.(victim);
+        }
         break;
-      case "NICK":
-        this.handlers.onNick?.(nick, trailing ?? params[0] ?? "");
+      }
+      case "NICK": {
+        const newNick = (trailing ?? params[0] ?? "").trim();
+        if (!newNick) break;
+        if (nick.toLowerCase() === (this.config?.nick ?? "").toLowerCase()) {
+          this.config!.nick = newNick;
+        }
+        this.handlers.onNick?.(nick, newNick);
         break;
+      }
       case "PRIVMSG": {
         const target = params[0] ?? "";
         const text = trailing ?? "";

@@ -616,7 +616,7 @@ export class UI implements UIHooks {
     this.toast("Disconnected from IRC. Reconnecting…", "error");
   }
 
-  loggedOut(): void {
+  loggedOut(message = "Disconnected."): void {
     this.restoreTitle();
     this.pmFlag = false;
     this.unreadPM.clear();
@@ -639,7 +639,7 @@ export class UI implements UIHooks {
     const status = $("login-status");
     status.hidden = false;
     status.className = "login-status";
-    status.textContent = "Disconnected.";
+    status.textContent = message;
     const username = $("login-username") as HTMLInputElement;
     username.value =
       this.app.settings.last_username === "YourUsernameHere" ? "" : this.app.settings.last_username;

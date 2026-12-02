@@ -131,7 +131,7 @@ function handleLine(client, line) {
       client.nick = newNick;
       nicks.set(newNick, client);
       if (old && old !== newNick) {
-        for (const ch of client.channels) broadcast(ch, `:${old}!${client.user || "user"}@localhost NICK :${newNick}`, client);
+        for (const ch of client.channels) broadcast(ch, `:${old}!${client.user || "user"}@localhost NICK :${newNick}`);
       }
       register(client);
       return;
@@ -164,6 +164,19 @@ function handleLine(client, line) {
     }
     case "PART": {
       for (const ch of (params[0] ?? "").split(",")) part(client, ch, trailing ?? "Leaving");
+      return;
+    }
+    case "KICK": {
+      const ch = params[0] ?? "";
+      const victimNick = params[1] ?? "";
+      const victim = nicks.get(victimNick);
+      const members = channels.get(ch);
+      if (!ch || !victim || !members?.has(victim)) return;
+      // Development server: no privilege checks, so a test client can kick.
+      broadcast(ch, `:${prefix(client)} KICK ${ch} ${victimNick} :${trailing ?? "Kicked"}`);
+      members.delete(victim);
+      victim.channels.delete(ch);
+      if (!members.size) channels.delete(ch);
       return;
     }
     case "QUIT":
