@@ -12,7 +12,7 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-01, commit `d423309`)
+## 1. Status snapshot (checked 2026-12-02, commit `8436e7f`)
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -20,11 +20,11 @@ upstream code disagree, upstream code wins.
   installs. Generated `public/assets` stays tracked on purpose.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
   Playwright.
-- E2E: 16 Playwright tests across 12 specs. One worker, isolated contexts per client, console
+- E2E: 19 Playwright tests across 13 specs. One worker, isolated contexts per client, console
   errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
   golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
   dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
-  reconnect/re-announce, and manual logout/login.
+  reconnect/re-announce, manual logout/login, and PART/NICK/self-KICK.
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
 - Bug fix: sprite positions. Slots are now full-stage (800x600) layers and each sprite is
@@ -32,6 +32,8 @@ upstream code disagree, upstream code wins.
 - Reconnect keeps the current character, sprite, position, flip, dance and pending choices,
   clears stale presence while offline, and re-announces on rejoin. Disconnect now returns to
   the login screen and allows a fresh login.
+- PART removes a user from the list and stage; NICK renames their list, stage and PM entries
+  on every client; a self-KICK returns the victim to the login screen with the reason.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
 - `tsc --noEmit` clean; `npm test` 20/20 (protocol layer only); `vite build` succeeds;
@@ -57,7 +59,6 @@ upstream code disagree, upstream code wins.
 - Music: direct audio and YouTube iframe, music list and search.
 - Spoiler/NSFW/CG handling; the Narrator overlay and CG sprites hiding everyone else.
 - Mention notifications and Alt-key shortcuts.
-- PART/KICK/NICK handling.
 - Interop with a real IRC network and the desktop client.
 
 Headless runs also cannot prove sound is audible.
@@ -203,15 +204,15 @@ Rules of thumb:
 added, this file is tracked. Remaining security follow-ups are the leaked `ass` keys and the
 `npm audit` advisories.
 
-**2. Lock in what works with automation.** Done: `tests/e2e/` has 16 tests and CI runs
+**2. Lock in what works with automation.** Done: `tests/e2e/` has 19 tests and CI runs
 `npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
 contexts after each test; real console errors and HTTP 4xx responses still fail the run.
 
 **3. Verify the unexercised features** (section 1) one by one, adding an e2e check and fixing
 whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/move` and
 `/subloc`, `/clear`, `/color` and `>` greentext, PM send/receive and the unread tint, inventory
-present/receive, settings persistence, reconnect/re-announce, and logout/login. Remaining:
-PART/KICK/NICK; Narrator in the overlay above the foreground; a CG-flagged sprite hiding
+present/receive, settings persistence, reconnect/re-announce, logout/login, and PART/NICK/
+self-KICK. Remaining: Narrator in the overlay above the foreground; a CG-flagged sprite hiding
 everyone else; then character select/favorites, music, spoiler/NSFW, mention notifications,
 Alt shortcuts, `/random`, and `/refresh`.
 
