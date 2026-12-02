@@ -51,3 +51,72 @@ test("a music URL plays locally and is broadcast to the room", async ({ browser 
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);
 });
+
+test("music list sections, subsections and search filter tracks", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const aliceNick = uniqueName("Alice");
+  const alice = await makePage(browser, "Alice", errors, failed, installAudioSpy);
+  await login(alice, aliceNick);
+  const musicUrl = await alice.evaluate(
+    () => new URL("assets/sounds/general/login.mp3", window.location.href).href,
+  );
+  await alice.evaluate((url) => {
+    const app = (window as any).mo.app;
+    app.musicSections = [
+      {
+        name: "Alpha Section",
+        tracks: [
+          { type: "track", name: "Alpha Song", url },
+          { type: "label", text: "A note" },
+        ],
+        subsections: [{ name: "Subsection", items: [{ type: "track", name: "Beta Song", url }] }],
+      },
+      {
+        name: "Beta Section",
+        tracks: [{ type: "track", name: "Gamma Song", url }],
+        subsections: [],
+      },
+    ];
+    app.hooks.musicListChanged(app.musicSections);
+  }, musicUrl);
+  await alice.locator('#left-tabs button[data-tab="music"]').click();
+  const panel = alice.locator("#left-panel");
+  await expect(panel).toContainText("[Alpha Section]");
+  await expect(panel).toContainText("[Beta Section]");
+
+  await panel.locator(".music-section-head", { hasText: "[Alpha Section]" }).click();
+  await expect(panel).toContainText("Alpha Song");
+  await expect(panel).toContainText("\\A note");
+  await expect(panel).toContainText("<Subsection>");
+  await expect(panel).toContainText("Beta Song");
+
+  const search = panel.locator('input[placeholder^="Search tracks"]');
+  await search.fill("Al");
+  await search.press("Enter");
+  await expect(panel).toContainText("Alpha Song");
+  await expect(panel).not.toContainText("Beta Song");
+
+  await search.fill("[Beta");
+  await search.press("Enter");
+  await expect(panel).toContainText("[Beta Section]");
+  await expect(panel).toContainText("Gamma Song");
+
+  await search.fill("<Sub");
+  await search.press("Enter");
+  await expect(panel).toContainText("Beta Song");
+
+  await search.fill("zzz");
+  await search.press("Enter");
+  await expect(panel).toContainText("No matching tracks.");
+  await panel.getByRole("button", { name: "Clear" }).click();
+  await expect(panel).toContainText("[Alpha Section]");
+
+  await clearAudio(alice);
+  await panel.locator(".music-track", { hasText: "Alpha Song" }).dblclick();
+  await expect(alice.locator("#playing")).toContainText("Playing: Alpha Song");
+  await waitForAudio(alice, "/assets/sounds/general/login.mp3");
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
