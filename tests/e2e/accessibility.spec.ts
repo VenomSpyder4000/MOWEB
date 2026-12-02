@@ -47,3 +47,36 @@ test("logs are live regions and reduced motion renders text instantly", async ({
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);
 });
+
+test("modals trap focus and restore it when closed", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const page = await makePage(browser, "Alice", errors, failed);
+  const trigger = page.locator("#btn-login-settings");
+  await trigger.focus();
+  await trigger.click();
+
+  const dialog = page.locator('#modal-root [role="dialog"]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  const labelledBy = await dialog.getAttribute("aria-labelledby");
+  expect(labelledBy).toBeTruthy();
+  await expect(page.locator(`#${labelledBy}`)).toHaveCount(1);
+
+  const insideDialog = () =>
+    page.evaluate(() => !!document.activeElement?.closest('#modal-root [role="dialog"]'));
+  expect(await insideDialog()).toBe(true);
+  for (let i = 0; i < 15; i++) {
+    await page.keyboard.press("Tab");
+    expect(await insideDialog()).toBe(true);
+  }
+  await page.keyboard.press("Shift+Tab");
+  expect(await insideDialog()).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});

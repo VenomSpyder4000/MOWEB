@@ -92,6 +92,7 @@ export class UI implements UIHooks {
   private originalTitle = document.title;
   private toastTimer: number | null = null;
   private modalCount = 0;
+  private modalSeq = 0;
   private tooltipTimer: number | null = null;
   private musicTreeQuery = "";
   private loginChar = "RedHerring";
@@ -331,6 +332,13 @@ export class UI implements UIHooks {
 
     window.addEventListener("resize", () => this.setupStageScaling());
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        const top = this.topModal();
+        if (top) {
+          this.trapFocus(e, top);
+          return;
+        }
+      }
       if (e.key === "Escape") {
         this.closeTopModal();
         return;
@@ -652,6 +660,7 @@ export class UI implements UIHooks {
       this.app.settings.last_username === "YourUsernameHere" ? "" : this.app.settings.last_username;
     this.loginChar = this.app.settings.last_character || "RedHerring";
     this.renderLoginChar();
+    requestAnimationFrame(() => ($("login-username") as HTMLInputElement).focus());
   }
 
   // ------------------------------------------------------------- scene
@@ -1369,9 +1378,12 @@ export class UI implements UIHooks {
     const root = $("modal-root");
     const backdrop = make("div", "modal-backdrop");
     const modal = make("div", `modal${opts.wide ? " wide" : ""}`);
+    const titleId = `modal-title-${++this.modalSeq}`;
     const head = make("div", "modal-head");
     const titles = make("div", "modal-titles");
-    titles.appendChild(make("h2", "", title));
+    const heading = make("h2", "", title);
+    heading.id = titleId;
+    titles.appendChild(heading);
     if (opts.subtitle) titles.appendChild(make("div", "modal-subtitle", opts.subtitle));
     const closeBtn = make("button", "modal-close", "×");
     closeBtn.title = "Close";
@@ -1379,9 +1391,15 @@ export class UI implements UIHooks {
     const content = make("div", "modal-body");
     content.appendChild(body);
     modal.append(head, content);
+    modal.tabIndex = -1;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", titleId);
     backdrop.appendChild(modal);
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     root.appendChild(backdrop);
     this.modalCount++;
+    this.focusInModal(modal);
 
     let closed = false;
     const close = () => {
@@ -1390,6 +1408,9 @@ export class UI implements UIHooks {
       this.modalCount = Math.max(0, this.modalCount - 1);
       backdrop.remove();
       opts.onClose?.();
+      if (previousFocus && previousFocus !== document.body && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
     };
     closeBtn.addEventListener("click", close);
     backdrop.addEventListener("mousedown", (e) => {
@@ -1397,6 +1418,52 @@ export class UI implements UIHooks {
     });
     (backdrop as HTMLElement & { __close?: () => void }).__close = close;
     return { close, body: content, root: backdrop };
+  }
+
+  private topModal(): HTMLElement | null {
+    const modals = $("modal-root").querySelectorAll<HTMLElement>(".modal");
+    return modals.length ? modals[modals.length - 1] : null;
+  }
+
+  private focusable(modal: HTMLElement): HTMLElement[] {
+    const selector =
+      'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return Array.from(modal.querySelectorAll<HTMLElement>(selector)).filter(
+      (element) => element.getClientRects().length > 0,
+    );
+  }
+
+  private focusInModal(modal: HTMLElement): void {
+    const autofocus = modal.querySelector<HTMLElement>("[autofocus]");
+    const field = modal.querySelector<HTMLElement>(
+      'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
+    );
+    const target = [autofocus, field, ...this.focusable(modal)].find(
+      (element): element is HTMLElement => !!element && element.getClientRects().length > 0,
+    );
+    (target ?? modal).focus();
+  }
+
+  private trapFocus(event: KeyboardEvent, modal: HTMLElement): void {
+    const items = this.focusable(modal);
+    if (!items.length) {
+      event.preventDefault();
+      modal.focus();
+      return;
+    }
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !modal.contains(active)) {
+      event.preventDefault();
+      items[0].focus();
+      return;
+    }
+    if (event.shiftKey && active === items[0]) {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    } else if (!event.shiftKey && active === items[items.length - 1]) {
+      event.preventDefault();
+      items[0].focus();
+    }
   }
 
   private closeTopModal(): void {
