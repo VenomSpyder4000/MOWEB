@@ -135,7 +135,7 @@ export class UI implements UIHooks {
             <button id="btn-help">Help</button>
             <button id="btn-rules">Rules</button>
           </div>
-          <div class="login-status" id="login-status" hidden></div>
+          <div class="login-status" id="login-status" role="status" aria-live="polite" hidden></div>
           <div class="version">Mystery Online Web · speaks the v1.3.4 wire protocol</div>
         </div>
       </section>
@@ -197,7 +197,7 @@ export class UI implements UIHooks {
           <aside class="col right-col">
             <div class="log-panel">
               <div class="panel-title">Log</div>
-              <div class="log" id="main-log"></div>
+              <div class="log" id="main-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Chat log"></div>
             </div>
             <nav class="tabs" id="right-tabs">
               <button data-tab="ooc" class="active">OOC</button>
@@ -212,7 +212,7 @@ export class UI implements UIHooks {
       </section>
 
       <div id="modal-root"></div>
-      <div id="toast" class="toast" hidden></div>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
       <div id="tooltip-preview" class="tooltip-preview" hidden></div>
     `;
   }
@@ -449,7 +449,7 @@ export class UI implements UIHooks {
     this.prevSpeaker = opts.username;
     this.setTransparency(opts.transparency);
 
-    if (opts.colorId !== 0 || opts.instantText) {
+    if (opts.colorId !== 0 || opts.instantText || this.prefersReducedMotion()) {
       this.stopTyping();
       content.replaceChildren();
       if (opts.colorId === 0) {
@@ -492,6 +492,13 @@ export class UI implements UIHooks {
 
   isTextboxDisplaying(): boolean {
     return this.typingTimer !== null;
+  }
+
+  private prefersReducedMotion(): boolean {
+    return (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
   }
 
   isCurrentSpeaker(username: string): boolean {
@@ -1250,6 +1257,10 @@ export class UI implements UIHooks {
   private renderOOCTab(panel: HTMLElement): void {
     const log = make("div", "ooc-log");
     log.id = "ooc-log";
+    log.setAttribute("role", "log");
+    log.setAttribute("aria-live", "polite");
+    log.setAttribute("aria-relevant", "additions");
+    log.setAttribute("aria-label", "OOC log");
     for (const entry of this.oocEntries) log.appendChild(this.buildOOCLine(entry));
     const inputRow = make("div", "ooc-input-row");
     const input = make("input") as HTMLInputElement;
@@ -2019,6 +2030,10 @@ export class UI implements UIHooks {
     if (!body) return;
     const list = body.querySelector(".pm-list") as HTMLElement;
     const chat = body.querySelector(".pm-chat") as HTMLElement;
+    chat.setAttribute("role", "log");
+    chat.setAttribute("aria-live", "polite");
+    chat.setAttribute("aria-relevant", "additions");
+    chat.setAttribute("aria-label", "Private messages");
     clearNode(list);
     clearNode(chat);
     const nicks = [...this.app.conversations.keys()].sort();
