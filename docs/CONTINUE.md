@@ -12,7 +12,7 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-02, commit `01077b1`)
+## 1. Status snapshot (checked 2026-12-03, commit `0c42ed4`)
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -20,15 +20,16 @@ upstream code disagree, upstream code wins.
   installs. Generated `public/assets` stays tracked on purpose.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
   Playwright.
-- E2E: 31 Playwright tests across 19 specs. One worker, isolated contexts per client, console
+- E2E: 32 Playwright tests across 19 specs. One worker, isolated contexts per client, console
   errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
   golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
   dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
   reconnect/re-announce, manual logout/login, PART/NICK/self-KICK, the Narrator overlay, CG
-  sprites hiding the normal slots, character select/favorites (including Alt+P), mentions,
-  NSFW/spoiler censor fallbacks, direct music URLs, the music tree/search, `/refresh`, Alt+R,
-  `/random`, live-region log semantics, reduced-motion text rendering, the YouTube/audio player
-  split, modal focus trapping/restoration, and narrow-screen panel stacking.
+  sprites hiding the normal slots, character select/favorites (including Alt+P and touch
+  long-press), mentions, NSFW/spoiler censor fallbacks, direct music URLs, the music tree/search
+  (including the touch-friendly play button), `/refresh`, Alt+R, `/random`, live-region log
+  semantics, reduced-motion text rendering, the YouTube/audio player split, modal focus
+  trapping/restoration, and narrow-screen panel stacking.
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
 - Bug fix: sprite positions. Slots are now full-stage (800x600) layers and each sprite is
@@ -40,13 +41,15 @@ upstream code disagree, upstream code wins.
   on every client; a self-KICK returns the victim to the login screen with the reason.
 - Character changes reset a remote user's sprite to the new character's first sprite. Narrator
   renders in the overlay above the foreground; a CG-flagged sprite hides every normal slot.
-- Character select works from the login screen and in-game; right-clicking toggles a favorite;
-  favorites persist and reorder sublocations; Alt+P is login-aware.
+- Character select works from the login screen and in-game; right-clicking or long-pressing
+  toggles a favorite without selecting the character, and the post-long-press click is
+  suppressed; favorites persist and reorder sublocations; Alt+P is login-aware.
 - Mentions follow the upstream rule (`@name`, or `@name ` anywhere in the message) and play the
   notification sound. NSFW/spoiler sprites fall back to RedHerring's placeholders and respect
   their toggles and the spoiler-series whitelist.
 - Direct music URLs play locally and are broadcast; Stop is broadcast too. The music tree renders
-  sections/subsections, supports `[section` and `<subsection` searches, and plays tracks;
+  sections/subsections, supports `[section` and `<subsection` searches, and plays tracks from a
+  double-click or a labelled play button;
   `/refresh` and Alt+R reload assets, and `/random char|subloc` works (the no-music-list case is
   reported). The music tree is tested with an in-memory list because no `musiclist.txt` ships.
 - Accessibility: the chat, OOC and PM logs expose `role="log"`/`aria-live`, the toast and login
@@ -60,7 +63,7 @@ upstream code disagree, upstream code wins.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
 - `tsc --noEmit` clean; `npm test` 23/23 (protocol and audio URL detection); `vite build`
-  succeeds; `npm run test:e2e` 31/31.
+  succeeds; `npm run test:e2e` 32/32.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
@@ -85,8 +88,9 @@ Headless runs also cannot prove sound is audible.
 ### Not implemented or missing
 - Character **zip import** for DLC (no zip handling; the DLC modal only lists advertised
   characters).
-- Remaining accessibility work: touch alternatives for right-click and double-click. The basic
-  375px stacked layout is covered by `tests/e2e/responsive.spec.ts`.
+- Remaining accessibility work: there is no visible favorite control, so favorites still depend
+  on a mouse right-click or touch long-press (both are tested). The basic 375px stacked layout is
+  covered by `tests/e2e/responsive.spec.ts`.
 - Unit tests beyond `tests/protocol.test.ts` and `tests/audio.test.ts`: `app.ts`, `ui.ts`,
   `assets.ts`, `settings.ts` and `irc.ts` are covered by e2e flows but not by unit tests.
 - Only RedHerring, Narrator and the Hakuryou location ship; no music list.
@@ -222,7 +226,7 @@ Rules of thumb:
 added, this file is tracked, and `npm audit` is clean after the Vitest upgrade. The remaining
 security follow-up is the leaked `ass` keys.
 
-**2. Lock in what works with automation.** Done: `tests/e2e/` has 31 tests and CI runs
+**2. Lock in what works with automation.** Done: `tests/e2e/` has 32 tests and CI runs
 `npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
 contexts after each test; real console errors and HTTP 4xx responses still fail the run.
 
@@ -232,8 +236,9 @@ whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/mov
 present/receive, settings persistence, reconnect/re-announce, logout/login, PART/NICK/
 self-KICK, the Narrator overlay, CG hiding, character select/favorites, mentions, NSFW/
 spoiler, direct music URLs, the music tree/search, `/refresh`, Alt+R, `/random`, live-region
-semantics, reduced-motion text, modal focus management, narrow-screen stacking and the stubbed
-YouTube player path. Remaining: live YouTube playback, then real-client interop.
+semantics, reduced-motion text, modal focus management, narrow-screen stacking, touch
+long-press favorites, the music play button and the stubbed YouTube player path. Remaining: live
+YouTube playback, then real-client interop.
 
 **4. Interop with the real desktop client.** `docs/interop.md` records protocol-parser parity
 against the upstream Python classes. Run the desktop client (Python 3.6+, Kivy; see upstream
@@ -249,8 +254,8 @@ JSON converter already exists in `build-assets.mjs`; add a real `musiclist.txt` 
 into the character index). No network fetches of user-supplied links.
 
 **7. Quality.** Done: `aria-live` log/OOC/PM regions, reduced-motion text rendering, modal focus
-trapping/restoration, and the 375px stacked layout. Remaining: touch alternatives for
-right-click and double-click.
+trapping/restoration, the 375px stacked layout, touch long-press favorites, and the music play
+button. Remaining: a visible/keyboard-discoverable favorite control.
 
 **8. Structure and tooling.** Split `app.ts` and `ui.ts`; add ESLint and Prettier.
 
