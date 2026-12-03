@@ -1093,6 +1093,7 @@ export class UI implements UIHooks {
     const name = make("span", "music-track-name", track.name);
     const play = make("button", "icon-btn play-btn", "▶");
     play.title = "Play";
+    play.setAttribute("aria-label", `Play ${track.name}`);
     play.addEventListener("click", (e) => {
       e.stopPropagation();
       this.app.playTrack(track.name, track.url);
@@ -1559,7 +1560,14 @@ export class UI implements UIHooks {
       const name = make("span", "char-name", entry.display);
       btn.append(img, name);
       btn.title = entry.name;
-      btn.addEventListener("click", () => {
+      let suppressClick = false;
+      btn.addEventListener("click", (e) => {
+        if (suppressClick) {
+          suppressClick = false;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
         current = entry.name;
         selectedLabel.textContent = `Selected: ${entry.display}`;
         if (login) {
@@ -1584,10 +1592,26 @@ export class UI implements UIHooks {
       btn.addEventListener("contextmenu", toggleFav);
       let pressTimer: number | null = null;
       btn.addEventListener("touchstart", () => {
-        pressTimer = window.setTimeout(() => toggleFav(new Event("contextmenu")), 600);
-      });
-      btn.addEventListener("touchend", () => {
+        suppressClick = false;
         if (pressTimer !== null) window.clearTimeout(pressTimer);
+        pressTimer = window.setTimeout(() => {
+          pressTimer = null;
+          suppressClick = true;
+          toggleFav(new Event("contextmenu"));
+        }, 600);
+      });
+      btn.addEventListener("touchend", (e) => {
+        if (pressTimer !== null) {
+          window.clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+        if (suppressClick) e.preventDefault();
+      });
+      btn.addEventListener("touchcancel", () => {
+        if (pressTimer !== null) {
+          window.clearTimeout(pressTimer);
+          pressTimer = null;
+        }
       });
       grid.appendChild(btn);
     }

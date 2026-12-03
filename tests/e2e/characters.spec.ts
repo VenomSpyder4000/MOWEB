@@ -68,3 +68,33 @@ test("character select, favorites and Alt+P survive a reload", async ({ browser 
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);
 });
+
+test("long-press toggles a character favorite without selecting it", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const alice = await makePage(browser, "Alice", errors, failed);
+  await alice.locator("#btn-choose-char").click();
+  await expect(alice.locator("#modal-root")).toContainText("Choose character");
+
+  const cell = alice.locator('#modal-root .char-cell[title="RedHerring"]').first();
+  await cell.dispatchEvent("touchstart");
+  await alice.waitForTimeout(650);
+  await cell.dispatchEvent("touchend");
+  await expect
+    .poll(() => alice.evaluate(() => (window as any).mo.app.settings.fav_characters.includes("RedHerring")))
+    .toBe(true);
+  await expect(alice.locator("#modal-root")).toContainText("Choose character");
+  await expect.poll(() => alice.evaluate(() => (window as any).mo.app.loginCharacter)).toBe("RedHerring");
+
+  const favorite = alice.locator('#modal-root .char-cell[title="RedHerring"]').first();
+  await favorite.dispatchEvent("touchstart");
+  await alice.waitForTimeout(650);
+  await favorite.dispatchEvent("touchend");
+  await expect
+    .poll(() => alice.evaluate(() => (window as any).mo.app.settings.fav_characters.includes("RedHerring")))
+    .toBe(false);
+  await expect(alice.locator("#modal-root")).toContainText("Choose character");
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});

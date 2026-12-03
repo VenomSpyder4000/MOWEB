@@ -116,6 +116,9 @@ test("music list sections, subsections and search filter tracks", async ({ brows
   await panel.locator(".music-track", { hasText: "Alpha Song" }).dblclick();
   await expect(alice.locator("#playing")).toContainText("Playing: Alpha Song");
   await waitForAudio(alice, "/assets/sounds/general/login.mp3");
+  await alice.evaluate(() => (window as any).mo.app.stopMusic());
+  await panel.locator(".music-track", { hasText: "Beta Song" }).locator(".play-btn").click();
+  await expect(alice.locator("#playing")).toContainText("Playing: Beta Song");
 
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);
