@@ -45,6 +45,7 @@ export interface Settings {
 }
 
 const STORAGE_KEY = "mysteryonline-web-settings-v1";
+const LEGACY_CHANNEL = "##mysteryonlinetest";
 
 /** Public Mystery Online endpoint, used for normal hosted builds. */
 export const DEFAULT_WS_URL = "ws://lyricaltokarev.com:8090";
@@ -116,6 +117,12 @@ export class SettingsStore {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaults;
       const parsed = JSON.parse(raw) as Partial<Settings>;
+      // Carry users who saved the old empty-state defaults over to the public
+      // endpoint, without touching custom server settings.
+      if (parsed.ws_url === LOCAL_WS_URL && defaults.ws_url !== LOCAL_WS_URL) {
+        parsed.ws_url = defaults.ws_url;
+      }
+      if (parsed.channel === LEGACY_CHANNEL) parsed.channel = defaults.channel;
       return {
         ...defaults,
         ...parsed,
