@@ -1,5 +1,7 @@
 # Mystery Online Web (MOWEB)
 
+**Live site: <http://mystery.lyricaltokarev.com/>**
+
 A browser client for **Mystery Online**, the IRC-based visual-novel chatroom
 ([Moe-Team/MysteryOnline](https://github.com/Moe-Team/MysteryOnline)). It speaks the
 desktop client's wire protocol (v1.3.4), so browser users and desktop users can share
@@ -35,14 +37,16 @@ Then:
 
 1. Open **http://127.0.0.1:5173** in two browser tabs (or two different browsers).
 2. In each tab enter a different username (2 to 16 characters; letters, digits, `_`, `-`).
-3. Click **Log in**. Both tabs join `##mysteryonlinetest` on the local server.
+3. Click **Log in**. Both tabs join `#mysterychannel` on the local server.
 4. Type in one tab; the message appears on the stage in both. Press Enter on an empty
    input to change your sprite without speaking.
 
 Stop everything with `Ctrl+C`.
 
-The defaults already match the local stack (gateway `ws://127.0.0.1:8090`, channel
-`##mysteryonlinetest`), so no configuration is needed.
+On `localhost` the defaults match the local stack (gateway `ws://127.0.0.1:8090`,
+channel `#mysterychannel`), so no configuration is needed. Hosted builds default to
+the public gateway `ws://lyricaltokarev.com:8090` and the original MO channel
+`#mysterychannel`.
 
 ## Running the pieces separately
 
@@ -101,7 +105,7 @@ Slash commands: `/roll 2d6+3`, `/roll 4dF`, `/clear`, `/color red 'text'`, `/ref
 ```bash
 npm test            # run the unit tests once
 npm run test:watch  # re-run tests on change
-npm run test:e2e    # two-tab Playwright test (starts dev:local automatically)
+npm run test:e2e    # full Playwright suite (starts dev:local automatically)
 npm run build       # typecheck (tsc) then production build into dist/
 npm run preview     # serve the production build locally
 npm run assets -- --source <path>   # regenerate public/assets from a MysteryOnline checkout
@@ -115,10 +119,20 @@ npx playwright install chromium
 
 ## Assets
 
-The client loads characters, locations, sounds and images from `public/assets/`,
-described by `public/assets/manifest.json`. The repo currently ships only what the
-upstream project does: characters **RedHerring** and **Narrator**, the **Hakuryou**
-location, and the general sounds.
+The client loads characters, locations, sounds, music metadata and images from
+`public/assets/`, described by `public/assets/manifest.json`. The repo ships characters
+**RedHerring** and **Narrator**, the **Hakuryou** location, the general sounds, and the
+original MO `musiclist.txt` plus its generated `musiclist.json` browser index.
+
+Only those two characters are redistributed in this repository. Additional character
+folders are ignored by git and must be hosted separately; do not commit community
+character art without permission.
+
+Assets are served by the web server and fetched on demand; visitors do not install or
+download a character pack. Startup fetches the manifest, the small login avatar, and
+metadata for the fallback characters. Character metadata and atlas sheets are requested
+when a character is selected, and only the sheet needed for the current sprite or icon
+page is fetched.
 
 To add more content, drop community characters/locations into a MysteryOnline-style
 folder and run:
@@ -131,6 +145,34 @@ npm run assets -- --source ../path-to-your-MysteryOnline-folder
 defaults to `public/assets`.) Only use art you are allowed to redistribute: the
 upstream code is GPL-3.0 but the community art belongs to its creators.
 
+The public repository only ships Narrator and RedHerring. Put locally generated packs
+with additional characters outside `public/assets` (for example `--out ../local-assets`)
+and serve them with the asset-base setting below. Character folders under
+`public/assets/characters/` are ignored by git except those two, so local art cannot be
+committed by accident.
+
+### Hosting assets on a separate server or CDN
+
+`npm run build` copies `public/assets/` into `dist/assets/`. Serving `dist/` with any
+static web server is enough for same-origin hosting. To move assets to object storage
+or a CDN, point the client at the directory that contains `manifest.json`:
+
+```bash
+# Build-time
+VITE_ASSET_BASE_URL=https://cdn.example.com/mo/assets/ npm run build
+```
+
+```html
+<!-- Runtime override in index.html -->
+<meta name="mo-asset-base" content="https://cdn.example.com/mo/assets/" />
+```
+
+`window.__MO_ASSET_BASE__ = "https://cdn.example.com/mo/assets/"` also works if set
+before `src/main.ts` loads. A trailing slash is optional. The asset host must allow
+cross-origin `fetch` for `manifest.json` and `character.json` files (for example,
+`Access-Control-Allow-Origin: *`). Use long cache lifetimes for atlas sheets, avatars
+and audio, and revalidate the small JSON files when asset packs change.
+
 ## Project layout
 
 ```
@@ -141,8 +183,8 @@ src/app.ts      application state, message queue, commands, inventory, PMs, choi
 src/ui.ts       all DOM/UI: login, stage, panels, modals
 src/styles.css  styling
 scripts/        build-assets, dev-irc, gateway, dev-stack
-tests/          Vitest tests (protocol layer)
-public/assets/  characters, locations, sounds, manifest.json
+tests/          Vitest unit tests + e2e/ Playwright suite
+public/assets/  characters, locations, sounds, musiclist.txt/.json, manifest.json
 ```
 
 ## Troubleshooting

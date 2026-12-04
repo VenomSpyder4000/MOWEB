@@ -12,7 +12,7 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-03, commit `0c42ed4`)
+## 1. Status snapshot (checked 2026-12-04, `main`)
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -21,14 +21,17 @@ upstream code disagree, upstream code wins.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `vitest`, `vite build`, and
   Playwright.
 - E2E: 32 Playwright tests across 19 specs. One worker, isolated contexts per client, console
-  errors and HTTP 4xx responses fail the run. Covers join/handshake, two-way IC, positions,
-  golden/rainbow, OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/
-  dance, `/move`, `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
+  errors and HTTP 4xx responses fail the run. An auto fixture closes every browser context
+  before and after each test; module-level hooks were skipped for some tests and leaked live
+  pages into the next test. Covers join/handshake, two-way IC, positions, golden/rainbow,
+  OOC/LOOC, online list, `/roll`, choice answers, mute, SFX, nullpost/flip/dance, `/move`,
+  `/subloc`, `/clear`, `/color`/greentext, PMs, inventory, settings reload,
   reconnect/re-announce, manual logout/login, PART/NICK/self-KICK, the Narrator overlay, CG
   sprites hiding the normal slots, character select/favorites (including Alt+P and touch
-  long-press), mentions, NSFW/spoiler censor fallbacks, direct music URLs, the music tree/search
-  (including the touch-friendly play button), `/refresh`, Alt+R, `/random`, live-region log
-  semantics, reduced-motion text rendering, the YouTube/audio player split, modal focus
+  long-press), the self-echo regression, remote duplicate-frame suppression, mentions,
+  NSFW/spoiler censor fallbacks, direct music URLs, the bundled music tree/search (including
+  the touch-friendly play button), `/refresh`, Alt+R, `/random`, live-region log semantics,
+  reduced-motion text rendering, the YouTube/audio player split, modal focus
   trapping/restoration, and narrow-screen panel stacking.
 - Bug fix: colored-message sounds. The protocol color is `golden` but the asset is `gold.mp3`;
   audio now resolves sound names through `manifest.json` (`AudioManager.setSoundResolver`).
@@ -44,14 +47,32 @@ upstream code disagree, upstream code wins.
 - Character select works from the login screen and in-game; right-clicking or long-pressing
   toggles a favorite without selecting the character, and the post-long-press click is
   suppressed; favorites persist and reorder sublocations; Alt+P is login-aware.
+- Asset policy: only **RedHerring** and **Narrator** are redistributed in this repository.
+  Additional character folders under `public/assets/characters/` are gitignored and must be
+  hosted separately; never commit community character art without permission. The asset builder
+  accepts both `key = value` and Python/Kivy `key: value` INI lines.
+- Asset hosting is server-side and lazy: the client loads the manifest first, then character
+  metadata on selection, then only the atlas sheet needed for the current sprite/icon page.
+  `VITE_ASSET_BASE_URL`, `window.__MO_ASSET_BASE__` and `<meta name="mo-asset-base">` can point
+  the same client at a separate static host/CDN instead of shipping assets per user.
+- Bug fix: own channel echoes are ignored. IRC servers echo a client's PRIVMSG back to it, and
+  the client already enqueues its own sends with the `SELF` sender. Treating the echo as a
+  remote user created a duplicate self entry with stale sprite state.
+- Bug fix: remote channel messages are no longer shown twice in the browser. Socket callbacks
+  are invalidated by a generation counter so an old socket left over from a reconnect cannot
+  keep delivering frames alongside the new one, and identical channel frames from the same
+  sender within 500 ms are dropped as proxy/history duplicates.
+- Defaults match the public service: `ws://lyricaltokarev.com:8090` and `#mysterychannel`.
+  A `localhost`/`127.0.0.1` page still defaults to the offline `ws://127.0.0.1:8090` stack,
+  so development and the e2e suite stay isolated.
 - Mentions follow the upstream rule (`@name`, or `@name ` anywhere in the message) and play the
   notification sound. NSFW/spoiler sprites fall back to RedHerring's placeholders and respect
   their toggles and the spoiler-series whitelist.
-- Direct music URLs play locally and are broadcast; Stop is broadcast too. The music tree renders
-  sections/subsections, supports `[section` and `<subsection` searches, and plays tracks from a
-  double-click or a labelled play button;
-  `/refresh` and Alt+R reload assets, and `/random char|subloc` works (the no-music-list case is
-  reported). The music tree is tested with an in-memory list because no `musiclist.txt` ships.
+- Direct music URLs play locally and are broadcast; Stop is broadcast too. The original
+  MysteryOnline `musiclist.txt` (UTF-16) ships under `public/assets/`, along with the generated
+  `musiclist.json` index. The music tree renders sections/subsections, supports `[section` and
+  `<subsection` searches, and plays tracks from a double-click or a labelled play button.
+  `/refresh` and Alt+R reload assets, and `/random char|music|subloc` works.
 - Accessibility: the chat, OOC and PM logs expose `role="log"`/`aria-live`, the toast and login
   status are live regions, `prefers-reduced-motion: reduce` renders textbox text instantly, and
   modals are labelled dialogs that trap focus and restore it on close.
@@ -62,8 +83,9 @@ upstream code disagree, upstream code wins.
   is tested with a stubbed `YT.Player`.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
-- `tsc --noEmit` clean; `npm test` 23/23 (protocol and audio URL detection); `vite build`
-  succeeds; `npm run test:e2e` 32/32.
+- `tsc --noEmit` clean; `npm test` 31/31 (protocol, audio URL detection, asset-host URL
+  resolution, defaults and IRC duplicate/stale-socket delivery); `vite build` succeeds;
+  `npm run test:e2e` 32/32.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
@@ -82,6 +104,8 @@ upstream code disagree, upstream code wins.
 - Live YouTube iframe playback against the real API (the integration is covered with a stubbed
   player; hosted audio is exercised).
 - Interop with a real IRC network and the desktop client; see `docs/interop.md`.
+- A cross-origin CDN/object-storage asset host. URL resolution is unit-tested and same-origin
+  loading is exercised, but no real CDN deployment has been exercised.
 
 Headless runs also cannot prove sound is audible.
 
@@ -91,9 +115,10 @@ Headless runs also cannot prove sound is audible.
 - Remaining accessibility work: there is no visible favorite control, so favorites still depend
   on a mouse right-click or touch long-press (both are tested). The basic 375px stacked layout is
   covered by `tests/e2e/responsive.spec.ts`.
-- Unit tests beyond `tests/protocol.test.ts` and `tests/audio.test.ts`: `app.ts`, `ui.ts`,
-  `assets.ts`, `settings.ts` and `irc.ts` are covered by e2e flows but not by unit tests.
-- Only RedHerring, Narrator and the Hakuryou location ship; no music list.
+- Unit tests beyond the protocol/audio/assets/settings/IRC coverage: `app.ts`, `ui.ts` and the
+  `assets.ts` loaders are covered by e2e flows but not by unit tests.
+- Only RedHerring, Narrator, the Hakuryou location and the original MO music list ship; other
+  characters remain external.
 - Never tested against a real IRC network or the real desktop client.
 
 ### Security follow-ups
@@ -117,8 +142,8 @@ src/app.ts (~1530)   App: user table, "chosen vs current" state, FIFO message qu
                      mysteryonline-web-inventory-v1), DLC list; talks to UI via UIHooks
 src/ui.ts (~2160)    UI: all DOM. Login, stage (slots/foreground/overlay), textbox/typewriter,
                      icon grid, toolbar, tabs, OOC, online list, modals, settings, context menu
-src/core/assets.ts   manifest + atlas loading (bottom-left Y origin converted), sprite lookup,
-                     soundUrl() name -> URL from manifest.json
+src/core/assets.ts   configurable asset base (env/runtime), on-demand manifest/character/atlas
+                     loading (bottom-left Y origin converted), sprite lookup, soundUrl()
 src/core/audio.ts    Web Audio blips/SFX/music (+ YouTube iframe), volume curve (v/100)^2,
                      setSoundResolver()
 src/core/settings.ts defaults + localStorage persistence (SettingsStore)
@@ -127,7 +152,7 @@ src/net/irc.ts       IRC over WebSocket: register, JOIN, NAMES, PART/KICK/NICK, 
 src/protocol/        types, parse (dispatch order), serialize (limits, # sanitizing, byte
                      length), escape (Kivy &bl; &br; &amp;), dice
 scripts/             build-assets.mjs, dev-irc.mjs, gateway.mjs, dev-stack.mjs
-tests/               protocol.test.ts + e2e/ (Playwright, shared helpers/fixtures)
+tests/               protocol/audio/assets unit tests + e2e/ (Playwright, helpers/fixtures)
 public/assets/       characters/, locations/, sounds/, misc_img/, manifest.json, help/rules
 ```
 
@@ -228,7 +253,8 @@ security follow-up is the leaked `ass` keys.
 
 **2. Lock in what works with automation.** Done: `tests/e2e/` has 32 tests and CI runs
 `npm ci`, `tsc`, `vitest`, `vite build`, and Playwright. The shared fixture closes client
-contexts after each test; real console errors and HTTP 4xx responses still fail the run.
+contexts before and after each test; real console errors and HTTP 4xx responses still fail
+the run.
 
 **3. Verify the unexercised features** (section 1) one by one, adding an e2e check and fixing
 whatever breaks. Done: choice answers, flip + nullpost + dance, mute, SFX, `/move` and
@@ -237,8 +263,8 @@ present/receive, settings persistence, reconnect/re-announce, logout/login, PART
 self-KICK, the Narrator overlay, CG hiding, character select/favorites, mentions, NSFW/
 spoiler, direct music URLs, the music tree/search, `/refresh`, Alt+R, `/random`, live-region
 semantics, reduced-motion text, modal focus management, narrow-screen stacking, touch
-long-press favorites, the music play button and the stubbed YouTube player path. Remaining: live
-YouTube playback, then real-client interop.
+long-press favorites, the music play button and the stubbed YouTube player path. Remaining:
+live YouTube playback, then real-client interop.
 
 **4. Interop with the real desktop client.** `docs/interop.md` records protocol-parser parity
 against the upstream Python classes. Run the desktop client (Python 3.6+, Kivy; see upstream
@@ -246,9 +272,12 @@ CONTRIBUTING.md) against the same local IRC channel and confirm both directions 
 identically: IC, nullposts, colors, SFX, LOOC, rolls, items, choices. Update `docs/interop.md`
 and fix any difference in the web client.
 
-**5. Content.** Replace the two-character asset set with a configurable asset host (base URL
-setting; lazy-load atlases; keep the character index small). The `musiclist.txt` (UTF-16) to
-JSON converter already exists in `build-assets.mjs`; add a real `musiclist.txt` if desired.
+**5. Content.** Done: the character index stays metadata-only and atlases load on demand.
+Only Narrator and RedHerring are redistributed here; additional characters must live on a
+separate asset host and are ignored by git under `public/assets/characters/`.
+`VITE_ASSET_BASE_URL` / runtime metadata can serve that external asset tree from a separate
+host or CDN. The real `musiclist.txt` is tracked now; `build-assets.mjs` converts it to
+`musiclist.json` and can reuse the existing copy when the original client checkout is absent.
 
 **6. DLC import.** "Import character .zip" via a file picker (JSZip, store in IndexedDB, merge
 into the character index). No network fetches of user-supplied links.
