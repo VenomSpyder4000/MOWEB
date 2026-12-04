@@ -12,8 +12,16 @@ blob-report/
 *.pem
 id_*
 *.key
-ass*
+**/ass
+**/ass.*
 !public/assets/
 !public/assets/**
+
+# Only RedHerring and Narrator are redistributed with the web client. Additional
+# character folders are local assets and must not be committed to this repository.
+/public/assets/characters/*
+!/public/assets/characters/Narrator/
+!/public/assets/characters/RedHerring/
+
 .env
 *.log
