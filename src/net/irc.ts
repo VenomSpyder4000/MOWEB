@@ -48,6 +48,11 @@ export class IRCClient {
   private trySubprotocol = true;
   private subprotocolFallbackDone = false;
   private buffer = "";
+  /** Invalidates callbacks from sockets replaced by a reconnect. */
+  private generation = 0;
+  /** Suppresses the same channel frame delivered twice by a proxy/history replay. */
+  private lastChannelMessage = { key: "", at: 0 };
+  private static readonly DUPLICATE_WINDOW_MS = 500;
 
   setHandlers(handlers: IRCHandlers): void {
     this.handlers = handlers;
@@ -58,18 +63,26 @@ export class IRCClient {
     this.manualClose = false;
     this.hasJoined = false;
     this.reconnectAttempt = 0;
+    this.trySubprotocol = true;
+    this.subprotocolFallbackDone = false;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.openSocket();
   }
 
   disconnect(): void {
     this.manualClose = true;
     this.hasJoined = false;
+    this.generation++;
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    this.ws?.close();
+    const ws = this.ws;
     this.ws = null;
+    ws?.close();
   }
 
   get connected(): boolean {
@@ -108,6 +121,26 @@ export class IRCClient {
   private openSocket(): void {
     if (!this.config) return;
     const { url } = this.config;
+    // A reconnect can race the close event of an older socket. Invalidate the
+    // old callbacks and close it before replacing it, otherwise both sockets can
+    // keep delivering channel frames and every remote message appears twice.
+    const previous = this.ws;
+    const generation = ++this.generation;
+    this.ws = null;
+    this.buffer = "";
+    this.lastChannelMessage = { key: "", at: 0 };
+    if (previous) {
+      previous.onopen = null;
+      previous.onmessage = null;
+      previous.onerror = null;
+      previous.onclose = null;
+      try {
+        previous.close();
+      } catch {
+        // Already closed.
+      }
+    }
+
     let ws: WebSocket;
     try {
       ws = this.trySubprotocol ? new WebSocket(url, ["text.ircv3.net"]) : new WebSocket(url);
@@ -116,10 +149,10 @@ export class IRCClient {
       return;
     }
     this.ws = ws;
-    this.buffer = "";
     let opened = false;
 
     ws.onopen = () => {
+      if (generation !== this.generation) return;
       opened = true;
       this.reconnectAttempt = 0;
       this.handlers.onSocketOpen?.();
@@ -127,6 +160,7 @@ export class IRCClient {
     };
 
     ws.onmessage = (ev) => {
+      if (generation !== this.generation) return;
       const data = typeof ev.data === "string" ? ev.data : "";
       this.consume(data);
     };
@@ -136,6 +170,7 @@ export class IRCClient {
     };
 
     ws.onclose = (ev) => {
+      if (generation !== this.generation) return;
       this.hasJoined = false;
       if (!opened && this.trySubprotocol && !this.subprotocolFallbackDone) {
         // The endpoint may reject the IRCv3 subprotocol; retry once without it.
@@ -289,6 +324,18 @@ export class IRCClient {
         const target = params[0] ?? "";
         const text = trailing ?? "";
         if (target.toLowerCase() === (this.config?.channel ?? "").toLowerCase()) {
+          // Some IRC-over-WebSocket proxies replay the last frame, or a stale
+          // socket can survive a reconnect. Drop an identical frame from the
+          // same sender inside a short window so it is shown only once.
+          const key = `${nick.toLowerCase()}\u0000${text}`;
+          const now = Date.now();
+          if (
+            key === this.lastChannelMessage.key &&
+            now - this.lastChannelMessage.at < IRCClient.DUPLICATE_WINDOW_MS
+          ) {
+            break;
+          }
+          this.lastChannelMessage = { key, at: now };
           this.handlers.onChannelMessage?.(nick, text);
         } else if (target.toLowerCase() === (this.config?.nick ?? "").toLowerCase()) {
           this.handlers.onPrivateMessage?.(nick, text);
