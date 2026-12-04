@@ -46,6 +46,18 @@ export interface Settings {
 
 const STORAGE_KEY = "mysteryonline-web-settings-v1";
 
+/** Public Mystery Online endpoint, used for normal hosted builds. */
+export const DEFAULT_WS_URL = "ws://lyricaltokarev.com:8090";
+export const DEFAULT_CHANNEL = "#mysterychannel";
+/** `npm run dev:local` starts a gateway on this address. */
+export const LOCAL_WS_URL = "ws://127.0.0.1:8090";
+
+function isLocalDevHost(): boolean {
+  if (typeof window === "undefined" || !window.location) return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+}
+
 export function defaultSettings(): Settings {
   return {
     rpg_mode: false,
@@ -79,8 +91,10 @@ export function defaultSettings(): Settings {
     },
     irc_server: "irc.swiftirc.net",
     irc_server_port: 6666,
-    ws_url: "ws://127.0.0.1:8090",
-    channel: "##mysteryonlinetest",
+    // Hosted builds use the public MO gateway; localhost keeps the offline dev
+    // stack working without extra configuration.
+    ws_url: isLocalDevHost() ? LOCAL_WS_URL : DEFAULT_WS_URL,
+    channel: DEFAULT_CHANNEL,
     password: "",
     loop_music: true,
     hide_music_title: false,

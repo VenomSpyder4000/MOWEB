@@ -5,7 +5,8 @@
  *   npm run dev:local
  *
  * Open http://127.0.0.1:5173 in two tabs, use two usernames, and join
- * ##mysteryonlinetest. The client's default ws://127.0.0.1:8090 matches this.
+ * #mysterychannel. On localhost the client defaults to ws://127.0.0.1:8090,
+ * which matches this stack; hosted builds default to the public gateway.
  */
 import { spawn } from "node:child_process";
 import process from "node:process";

@@ -241,7 +241,7 @@ const server = net.createServer((socket) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[dev-irc] listening on ${HOST}:${PORT} (channel ##mysteryonlinetest)`);
+  console.log(`[dev-irc] listening on ${HOST}:${PORT} (default client channel #mysterychannel)`);
 });
 
 process.on("SIGINT", () => {

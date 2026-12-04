@@ -1630,7 +1630,7 @@ export class UI implements UIHooks {
     const note = make(
       "p",
       "hint",
-      "Browsers cannot open raw IRC sockets. Run `npm run gateway` (default ws://127.0.0.1:8090) or point this at an IRC-over-WebSocket endpoint.",
+      "Browsers cannot open raw IRC sockets. The public default is ws://lyricaltokarev.com:8090; the local dev stack uses ws://127.0.0.1:8090.",
     );
     const actions = make("div", "modal-actions");
     const cancel = make("button", "", "Cancel");

@@ -209,7 +209,7 @@ describe("serialization", () => {
       sfx: null,
       content: "x".repeat(250),
     });
-    expect(payloadFits(payload, "##mysteryonlinetest")).toBe(true);
+    expect(payloadFits(payload, "#mysterychannel")).toBe(true);
     const longUnicode = serializeChat({
       location: "Hakuryou",
       sublocation: "Aqua1",
