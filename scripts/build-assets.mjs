@@ -59,10 +59,12 @@ function readIni(file) {
       current = sections[sec[1].trim()] = sections[sec[1].trim()] || {};
       continue;
     }
-    const eq = line.indexOf("=");
-    if (eq < 0) continue;
-    const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
+    // Python's configparser (used by Kivy) accepts both `key = value` and
+    // `key: value`. Some community settings.ini files use the colon form.
+    const pair = line.match(/^([^=:]+?)\s*[=:]\s*(.*)$/);
+    if (!pair) continue;
+    const key = pair[1].trim();
+    let value = pair[2].trim();
     // Strip a trailing inline comment only when it is clearly one.
     value = value.replace(/\s+;[^;]*$/, "");
     current[key] = value;
@@ -143,7 +145,9 @@ function readMusicList(file) {
       sections.push(section);
     }
     if (line.startsWith("\\")) {
-      const item = { type: "label", text: line.slice(1) };
+      // The desktop file closes labels with a backslash; Python's universal
+      // newline handling removes it with the line ending. Match that here.
+      const item = { type: "label", text: line.slice(1).replace(/\\$/, "") };
       if (subsection) subsection.items.push(item);
       else section.tracks.push(item);
       continue;
@@ -177,7 +181,7 @@ if (!noCopy) {
       log(`copied ${dir}/`);
     }
   }
-  for (const file of ["help.txt", "rules.txt"]) {
+  for (const file of ["help.txt", "rules.txt", "musiclist.txt"]) {
     const src = path.join(source, file);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, file));
   }
@@ -306,7 +310,11 @@ if (fs.existsSync(sfxDir)) {
 
 // --- music list -----------------------------------------------------------
 let musicList = null;
-const musicSrc = path.join(source, "musiclist.txt");
+// Prefer the source checkout, but allow the copy already tracked in the output
+// tree so the music index survives source trees that omit musiclist.txt.
+const sourceMusicSrc = path.join(source, "musiclist.txt");
+const outputMusicSrc = path.join(out, "musiclist.txt");
+const musicSrc = fs.existsSync(sourceMusicSrc) ? sourceMusicSrc : outputMusicSrc;
 if (fs.existsSync(musicSrc)) {
   const sections = readMusicList(musicSrc);
   fs.writeFileSync(path.join(out, "musiclist.json"), JSON.stringify(sections));

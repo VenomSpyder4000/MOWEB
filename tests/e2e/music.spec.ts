@@ -4,7 +4,6 @@ import {
   installAudioSpy,
   login,
   makePage,
-  say,
   uniqueName,
   waitForAudio,
   waitForPeers,
@@ -44,9 +43,12 @@ test("a music URL plays locally and is broadcast to the room", async ({ browser 
   await expect(bob.locator("#main-log")).toContainText(`${aliceNick}: stopped the music.`);
 
   await alice.locator('#left-tabs button[data-tab="music"]').click();
-  await expect(alice.locator("#left-panel")).toContainText("No music list is installed.");
-  await say(alice, "/random music");
-  await expect(alice.locator("#toast")).toContainText("No music list is loaded.");
+  const panel = alice.locator("#left-panel");
+  await expect(panel).toContainText("[Umineko no naku koro ni]");
+  await expect(panel).toContainText("[Higurashi no naku koro ni]");
+  await expect
+    .poll(() => alice.evaluate(() => (window as any).mo.app.musicSections.length))
+    .toBeGreaterThan(0);
 
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);
