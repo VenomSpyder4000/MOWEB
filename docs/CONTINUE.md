@@ -64,7 +64,8 @@ upstream code disagree, upstream code wins.
   sender within 500 ms are dropped as proxy/history duplicates.
 - Defaults match the public service: `ws://lyricaltokarev.com:8090` and `#mysterychannel`.
   A `localhost`/`127.0.0.1` page still defaults to the offline `ws://127.0.0.1:8090` stack,
-  so development and the e2e suite stay isolated.
+  so development and the e2e suite stay isolated. LocalStorage created by the old empty-state
+  defaults is migrated on hosted pages; custom server settings are left alone.
 - Mentions follow the upstream rule (`@name`, or `@name ` anywhere in the message) and play the
   notification sound. NSFW/spoiler sprites fall back to RedHerring's placeholders and respect
   their toggles and the spoiler-series whitelist.
@@ -83,9 +84,9 @@ upstream code disagree, upstream code wins.
   is tested with a stubbed `YT.Player`.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
-- `tsc --noEmit` clean; `npm test` 31/31 (protocol, audio URL detection, asset-host URL
-  resolution, defaults and IRC duplicate/stale-socket delivery); `vite build` succeeds;
-  `npm run test:e2e` 32/32.
+- `tsc --noEmit` clean; `npm test` 32/32 (protocol, audio URL detection, asset-host URL
+  resolution, default/migration behavior and IRC duplicate/stale-socket delivery);
+  `vite build` succeeds; `npm run test:e2e` 32/32.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
