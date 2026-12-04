@@ -74,9 +74,48 @@ export interface SpriteRef {
 }
 
 const BASE = import.meta.env.BASE_URL || "/";
+const ENV_ASSET_BASE = String(import.meta.env.VITE_ASSET_BASE_URL || "").trim();
+
+function normalizeAssetBase(value: string | null | undefined): string | null {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  return raw.endsWith("/") ? raw : `${raw}/`;
+}
+
+function runtimeAssetBase(): string | null {
+  if (typeof window === "undefined") return null;
+  const globalBase = (window as Window & { __MO_ASSET_BASE__?: string }).__MO_ASSET_BASE__;
+  if (typeof globalBase === "string" && globalBase.trim()) return normalizeAssetBase(globalBase);
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="mo-asset-base"]');
+  return normalizeAssetBase(meta?.content);
+}
+
+let assetBaseOverride: string | null = null;
+
+/**
+ * Base URL for the asset tree. Assets are fetched on demand from this origin:
+ * the manifest first, then character metadata, then the atlas sheets a view
+ * actually needs. Set VITE_ASSET_BASE_URL at build time, or provide
+ * window.__MO_ASSET_BASE__ / <meta name="mo-asset-base"> at runtime.
+ */
+export function assetBaseUrl(): string {
+  return (
+    assetBaseOverride ??
+    runtimeAssetBase() ??
+    normalizeAssetBase(ENV_ASSET_BASE) ??
+    normalizeAssetBase(`${BASE}assets`)!
+  );
+}
+
+/** Override the asset origin (mainly for tests and embedding). */
+export function setAssetBase(value: string | null): void {
+  assetBaseOverride = normalizeAssetBase(value);
+}
 
 export function assetUrl(path: string): string {
-  return `${BASE}assets/${path.replace(/^\/+/, "")}`;
+  const raw = String(path);
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return raw;
+  return `${assetBaseUrl()}${raw.replace(/^\/+/, "")}`;
 }
 
 export class AssetManager {

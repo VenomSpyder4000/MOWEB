@@ -401,6 +401,11 @@ export class App {
   // ------------------------------------------------------------- messages
 
   private onChannelMessage(nick: string, text: string): void {
+    // IRC servers echo our own PRIVMSG back to us. Local sends are already
+    // enqueued with the SELF sender, so treating the echo as a remote user
+    // creates a duplicate copy of ourselves with stale sprite state.
+    const self = this.local?.username ?? this.irc.nick;
+    if (self && nick.toLowerCase() === self.toLowerCase()) return;
     const event = parseMessage(text, nick);
     this.queue.push({ event });
   }
