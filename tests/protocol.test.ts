@@ -221,7 +221,7 @@ describe("serialization", () => {
       sfx: null,
       content: "あ".repeat(250),
     });
-    expect(payloadFits(longUnicode, "##mysteryonlinetest")).toBe(false);
+    expect(payloadFits(longUnicode, "#mysterychannel")).toBe(false);
   });
 
   it("splits choice options on unescaped semicolons only", () => {
