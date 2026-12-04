@@ -25,9 +25,9 @@ test("PMs show unread, play one alert per burst, and open/close with sounds", as
   await bob.locator('#right-tabs button[data-tab="online"]').click();
   const bobRowOnAlice = alice.locator(".online-row", { hasText: bobNick });
   const aliceRowOnBob = bob.locator(".online-row", { hasText: aliceNick });
-  const bobPmButton = aliceRowOnBob.getByRole("button", { name: "PM" });
+  const bobPmButton = aliceRowOnBob.getByRole("button", { name: "PM", exact: true });
 
-  await bobRowOnAlice.getByRole("button", { name: "PM" }).click();
+  await bobRowOnAlice.getByRole("button", { name: "PM", exact: true }).click();
   await expect(alice.locator("#modal-root")).toContainText("Private messages");
   await expect(alice.locator("#modal-root .pm-convo", { hasText: bobNick })).toBeVisible();
   await clearAudio(alice);
@@ -69,7 +69,7 @@ test("PMs show unread, play one alert per burst, and open/close with sounds", as
   await expect(alice.locator("#modal-root .modal-backdrop")).toHaveCount(0);
 
   await clearAudio(bob);
-  await bobRowOnAlice.getByRole("button", { name: "PM" }).click();
+  await bobRowOnAlice.getByRole("button", { name: "PM", exact: true }).click();
   await expect(alice.locator("#modal-root")).toContainText("Private messages");
   const alicePmInputAgain = alice.locator("#modal-root .pm-input-row input");
   await alicePmInputAgain.fill("second pm");

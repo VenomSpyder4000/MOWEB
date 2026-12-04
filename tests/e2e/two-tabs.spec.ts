@@ -84,7 +84,7 @@ test("two clients can chat, position sprites, use OOC, roll and choices", async 
   await bob.locator('#right-tabs button[data-tab="online"]').click();
   const aliceRow = bob.locator(".online-row", { hasText: ALICE });
   await expect(aliceRow).toContainText("Red Herring");
-  await expect(aliceRow.getByRole("button", { name: "PM" })).toBeVisible();
+  await expect(aliceRow.getByRole("button", { name: "PM", exact: true })).toBeVisible();
   await expect(aliceRow.getByRole("button", { name: "Mute" })).toBeVisible();
 
   await say(bob, "/roll 2d6+3");

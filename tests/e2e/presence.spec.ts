@@ -57,7 +57,7 @@ test("NICK renames a user in the list, stage and PM entries", async ({ browser }
   await expect.poll(() => slotHas(alice, bobNick)).toBe(true);
 
   await alice.locator('#right-tabs button[data-tab="online"]').click();
-  await alice.locator(".online-row", { hasText: bobNick }).getByRole("button", { name: "PM" }).click();
+  await alice.locator(".online-row", { hasText: bobNick }).getByRole("button", { name: "PM", exact: true }).click();
   const pmInput = alice.locator("#modal-root .pm-input-row input");
   await pmInput.fill("rename this conversation");
   await pmInput.press("Enter");

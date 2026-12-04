@@ -15,11 +15,14 @@ test("/refresh, Alt+R and /random work from the chat input", async ({ browser })
         ).length,
     );
 
+  const expectedCharacter = await alice.evaluate(() => (window as any).mo.app.assets.characterIndex[0].name);
   await alice.evaluate(() => {
     Math.random = () => 0;
   });
   await say(alice, "/random char");
-  await expect.poll(() => alice.evaluate(() => (window as any).mo.app.local.character)).toBe("Narrator");
+  await expect
+    .poll(() => alice.evaluate(() => (window as any).mo.app.local.character))
+    .toBe(expectedCharacter);
 
   const expectedSublocation = await alice.evaluate(() => {
     const app = (window as any).mo.app;

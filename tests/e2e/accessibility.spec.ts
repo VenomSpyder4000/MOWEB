@@ -40,7 +40,7 @@ test("logs are live regions and reduced motion renders text instantly", async ({
   expect(rendered.typing).toBe(false);
 
   await alice.locator('#right-tabs button[data-tab="online"]').click();
-  await alice.locator(".online-row", { hasText: bobNick }).getByRole("button", { name: "PM" }).click();
+  await alice.locator(".online-row", { hasText: bobNick }).getByRole("button", { name: "PM", exact: true }).click();
   await expect(alice.locator("#modal-root .pm-chat")).toHaveAttribute("role", "log");
   await expect(alice.locator("#modal-root .pm-chat")).toHaveAttribute("aria-live", "polite");
 
