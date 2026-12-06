@@ -85,6 +85,7 @@ test.describe("nullposts, flip and dance", () => {
       .toBe(true);
     // Enabling Dance with no Flip choice yet should flip visibly.
     await expect.poll(() => alice.evaluate(() => (window as any).mo.app.local.chosenOption)).toBe(0);
+    await expect.poll(() => flipTransform(alice, "#slot-left")).toContain("scaleX(-1)");
 
     await alice.locator('#left-tabs button[data-tab="preview"]').click();
     const flipA = alice.locator('#left-panel label.check', { hasText: "Flip" }).locator("input");
