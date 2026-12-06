@@ -1038,10 +1038,10 @@ export class App {
     this.hooks.localChanged();
   }
 
-  sendNullpost(): void {
+  sendNullpost(force = false): void {
     if (!this.local?.character) return;
     const now = performance.now();
-    if (now - this.lastNullpost < 250) return;
+    if (!force && now - this.lastNullpost < 250) return;
     this.lastNullpost = now;
     const payload = this.buildIconPayload();
     if (!this.broadcast(payload)) return;
@@ -1101,8 +1101,15 @@ export class App {
   setDance(on: boolean): void {
     if (!this.local) return;
     this.local.dance = on;
+    // Starting a dance with no Flip choice yet should be visible. Without this
+    // the first announcement mirrors an unflipped pose, so enabling Dance looks
+    // like nothing happened.
+    if (on && this.local.chosenOption < 0) this.local.chosenOption = 0;
     this.hooks.localChanged();
-    this.sendNullpost();
+    // The dance state is a presence flag, not a cosmetic update: announce it
+    // immediately even if another nullpost was just sent, or other clients
+    // never learn that this user is dancing.
+    this.sendNullpost(true);
   }
 
   async moveTo(location: string): Promise<void> {

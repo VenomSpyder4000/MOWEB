@@ -83,6 +83,8 @@ test.describe("nullposts, flip and dance", () => {
     await expect
       .poll(() => bob.evaluate((name) => (window as any).mo.app.users.get(name)?.dance, aliceNick))
       .toBe(true);
+    // Enabling Dance with no Flip choice yet should flip visibly.
+    await expect.poll(() => alice.evaluate(() => (window as any).mo.app.local.chosenOption)).toBe(0);
 
     await alice.locator('#left-tabs button[data-tab="preview"]').click();
     const flipA = alice.locator('#left-panel label.check', { hasText: "Flip" }).locator("input");
@@ -132,6 +134,32 @@ test.describe("nullposts, flip and dance", () => {
     ] as const) {
       await expect.poll(() => flipTransform(page, slot)).toContain("scaleX(-1)");
     }
+
+    expect(errors, errors.join("\n")).toEqual([]);
+    expect(failed, failed.join("\n")).toEqual([]);
+  });
+
+  test("toggling Dance announces the dance state even right after a nullpost", async ({ browser }) => {
+    const errors: string[] = [];
+    const failed: string[] = [];
+    const aliceNick = uniqueName("Alice");
+    const bobNick = uniqueName("Bob");
+    const alice = await makeClient(browser, "Alice", aliceNick, errors, failed);
+    const bob = await makeClient(browser, "Bob", bobNick, errors, failed);
+    await waitForPeers(alice, aliceNick, bob, bobNick);
+
+    // Let the join nullpost leave the throttle window, then immediately send
+    // another nullpost and toggle Dance. The dance announcement must still go out.
+    await alice.waitForTimeout(300);
+    await alice.evaluate(() => {
+      const app = (window as any).mo.app;
+      app.sendNullpost();
+      app.setDance(true);
+    });
+
+    await expect
+      .poll(() => bob.evaluate((name) => (window as any).mo.app.users.get(name)?.dance, aliceNick))
+      .toBe(true);
 
     expect(errors, errors.join("\n")).toEqual([]);
     expect(failed, failed.join("\n")).toEqual([]);
