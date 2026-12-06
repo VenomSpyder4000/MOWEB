@@ -1038,11 +1038,18 @@ export class App {
     this.hooks.localChanged();
   }
 
-  sendNullpost(force = false): void {
+  sendNullpost(force = false, danceStep = false): void {
     if (!this.local?.character) return;
     const now = performance.now();
-    if (!force && now - this.lastNullpost < 250) return;
+    // Dance steps must not be dropped by the anti-spam throttle: every
+    // user-sent nullpost while dancing is one flip.
+    if (!force && !this.local.dance && now - this.lastNullpost < 250) return;
     this.lastNullpost = now;
+    if (danceStep && this.local.dance) {
+      // Alternate the actual stage pose, so repeated nullposts keep flipping
+      // instead of re-sending the same pose.
+      this.local.chosenOption = this.local.spriteOption === 0 ? 1 : 0;
+    }
     const payload = this.buildIconPayload();
     if (!this.broadcast(payload)) return;
     this.chosenToCurrent();
@@ -1101,15 +1108,12 @@ export class App {
   setDance(on: boolean): void {
     if (!this.local) return;
     this.local.dance = on;
-    // Starting a dance with no Flip choice yet should be visible. Without this
-    // the first announcement mirrors an unflipped pose, so enabling Dance looks
-    // like nothing happened.
-    if (on && this.local.chosenOption < 0) this.local.chosenOption = 0;
     this.hooks.localChanged();
     // The dance state is a presence flag, not a cosmetic update: announce it
     // immediately even if another nullpost was just sent, or other clients
-    // never learn that this user is dancing.
-    this.sendNullpost(true);
+    // never learn that this user is dancing. The dance step toggles the pose,
+    // so checking Dance itself is the first flip.
+    this.sendNullpost(true, true);
   }
 
   async moveTo(location: string): Promise<void> {

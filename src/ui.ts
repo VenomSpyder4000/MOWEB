@@ -1247,7 +1247,8 @@ export class UI implements UIHooks {
     const text = input.value;
     input.value = "";
     if (text === "") {
-      this.app.sendNullpost();
+      // The user-triggered nullpost is a dance step when Dance is enabled.
+      this.app.sendNullpost(false, true);
     } else if (text.trim() !== "") {
       void this.app.sendChat(text);
     }

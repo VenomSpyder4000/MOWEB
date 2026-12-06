@@ -122,7 +122,7 @@ test.describe("nullposts, flip and dance", () => {
       await expect.poll(() => flipTransform(page, slot)).not.toContain("scaleX(-1)");
     }
 
-    await flipA.check();
+    // Each dancing nullpost is a step: it alternates the pose every time.
     await alice.locator("#msg-input").press("Enter");
     await waitIdle(alice);
     await waitIdle(bob);
@@ -134,6 +134,19 @@ test.describe("nullposts, flip and dance", () => {
       [bob, "#slot-right"],
     ] as const) {
       await expect.poll(() => flipTransform(page, slot)).toContain("scaleX(-1)");
+    }
+
+    await alice.locator("#msg-input").press("Enter");
+    await waitIdle(alice);
+    await waitIdle(bob);
+    await expect.poll(() => bob.evaluate(() => (window as any).mo.app.local.spriteOption)).toBe(1);
+    for (const [page, slot] of [
+      [alice, "#slot-left"],
+      [alice, "#slot-right"],
+      [bob, "#slot-left"],
+      [bob, "#slot-right"],
+    ] as const) {
+      await expect.poll(() => flipTransform(page, slot)).not.toContain("scaleX(-1)");
     }
 
     expect(errors, errors.join("\n")).toEqual([]);
