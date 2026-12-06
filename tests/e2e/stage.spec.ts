@@ -80,21 +80,58 @@ test.describe("nullposts, flip and dance", () => {
     await expect
       .poll(() => alice.evaluate((name) => (window as any).mo.app.users.get(name)?.dance, bobNick))
       .toBe(true);
+    await expect
+      .poll(() => bob.evaluate((name) => (window as any).mo.app.users.get(name)?.dance, aliceNick))
+      .toBe(true);
 
     await alice.locator('#left-tabs button[data-tab="preview"]').click();
     const flipA = alice.locator('#left-panel label.check', { hasText: "Flip" }).locator("input");
     await flipA.check();
-    await alice.locator("#msg-input").press("Enter");
+    await say(alice, "Alice dances");
+    await expect(bob.locator("#text-content")).toContainText("Alice dances");
+    await waitIdle(alice);
+    await waitIdle(bob);
 
     await expect.poll(() => bob.evaluate(() => (window as any).mo.app.local.spriteOption)).toBe(0);
-    await expect.poll(() => flipTransform(bob, "#slot-right")).toContain("scaleX(-1)");
-    await expect.poll(() => flipTransform(alice, "#slot-left")).toContain("scaleX(-1)");
+    await expect.poll(() => bob.evaluate(() => (window as any).mo.app.local.chosenOption)).toBe(0);
+    for (const [page, slot] of [
+      [alice, "#slot-left"],
+      [alice, "#slot-right"],
+      [bob, "#slot-left"],
+      [bob, "#slot-right"],
+    ] as const) {
+      await expect.poll(() => flipTransform(page, slot)).toContain("scaleX(-1)");
+    }
 
-    await alice.waitForTimeout(300);
     await flipA.uncheck();
-    await alice.locator("#msg-input").press("Enter");
+    await say(alice, "Alice stops");
+    await expect(bob.locator("#text-content")).toContainText("Alice stops");
+    await waitIdle(alice);
+    await waitIdle(bob);
+
     await expect.poll(() => bob.evaluate(() => (window as any).mo.app.local.spriteOption)).toBe(1);
-    await expect.poll(() => flipTransform(bob, "#slot-right")).not.toContain("scaleX(-1)");
+    for (const [page, slot] of [
+      [alice, "#slot-left"],
+      [alice, "#slot-right"],
+      [bob, "#slot-left"],
+      [bob, "#slot-right"],
+    ] as const) {
+      await expect.poll(() => flipTransform(page, slot)).not.toContain("scaleX(-1)");
+    }
+
+    await flipA.check();
+    await alice.locator("#msg-input").press("Enter");
+    await waitIdle(alice);
+    await waitIdle(bob);
+    await expect.poll(() => bob.evaluate(() => (window as any).mo.app.local.spriteOption)).toBe(0);
+    for (const [page, slot] of [
+      [alice, "#slot-left"],
+      [alice, "#slot-right"],
+      [bob, "#slot-left"],
+      [bob, "#slot-right"],
+    ] as const) {
+      await expect.poll(() => flipTransform(page, slot)).toContain("scaleX(-1)");
+    }
 
     expect(errors, errors.join("\n")).toEqual([]);
     expect(failed, failed.join("\n")).toEqual([]);

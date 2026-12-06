@@ -496,6 +496,7 @@ export class App {
       const option = Number.parseInt(e.spriteOption, 10);
       if (!Number.isFinite(option)) return;
       user.spriteOption = option;
+      this.applyDance(user, option);
       this.scene = { location: e.location, sublocation: user.sublocation };
       this.placeUser(user);
       await this.rerenderScene();
@@ -558,25 +559,39 @@ export class App {
       const resolved = await this.assets.resolveSprite(user.character!, user.currentSprite, this.settings);
       if (resolved.cg) return; // No nullposting CGs.
       user.spriteOption = option;
-
-      if (
-        e.sender !== SELF &&
-        user.dance &&
-        this.local &&
-        this.local.dance &&
-        this.local.sublocation === user.sublocation
-      ) {
-        this.local.chosenOption = option === 0 ? 0 : 1;
-        // Dance flips the other dancers immediately, not only on their next send.
-        this.local.spriteOption = this.local.chosenOption;
-        this.hooks.localChanged();
-      }
+      this.applyDance(user, option);
       this.placeUser(user);
       await this.rerenderScene();
     } else {
       this.updateSlotsForUser(user);
     }
     this.hooks.usersChanged();
+  }
+
+  /**
+   * Dance mirrors the sender's flip onto every other dancing user in the same
+   * sublocation. The desktop client does this for every sprite update, so chat
+   * messages dance too, and the sender sees the other dancers flip as well.
+   */
+  private applyDance(sender: UserState, option: number): void {
+    if (!this.local || !sender.dance) return;
+    const flip = option === 0 ? 0 : 1;
+    const dancers = [...this.users.values()];
+    if (this.local.username !== sender.username) dancers.push(this.local);
+    const seen = new Set<string>();
+
+    for (const user of dancers) {
+      if (seen.has(user.username)) continue;
+      seen.add(user.username);
+      if (user.username === sender.username) continue;
+      if (!user.dance) continue;
+      if (user.location !== sender.location || user.sublocation !== sender.sublocation) continue;
+      user.spriteOption = flip;
+      if (user === this.local) {
+        this.local.chosenOption = flip;
+        this.hooks.localChanged();
+      }
+    }
   }
 
   private async executeCharacter(e: MOEvent & { type: "character" }): Promise<void> {
