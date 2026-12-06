@@ -1,5 +1,7 @@
 import { assetUrl } from "./assets";
 
+const BLIP_MIN_INTERVAL_MS = 50;
+
 /** Audio: decoded blips via Web Audio, one-shot effects, and music playback. */
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -10,6 +12,8 @@ export class AudioManager {
   private blipVolume = 1;
   private effectVolume = 1;
   private musicVolume = 1;
+  private blipSource: AudioBufferSourceNode | null = null;
+  private lastBlipAt = 0;
 
   /** Resolve a basename such as "red" to the URL recorded in manifest.json. */
   setSoundResolver(resolver: (name: string) => string | null): void {
@@ -53,11 +57,26 @@ export class AudioManager {
       return;
     }
     if (this.blipVolume <= 0) return;
+    // The typewriter can request a blip for every character. At high text
+    // speeds that stacks many 80 ms copies into a buzz; cap the rate and keep
+    // only one blip voice alive so it sounds like the desktop client.
+    const now = performance.now();
+    if (now - this.lastBlipAt < BLIP_MIN_INTERVAL_MS) return;
+    this.lastBlipAt = now;
+    try {
+      this.blipSource?.stop();
+    } catch {
+      // Already stopped.
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = this.blipBuffer;
     const gain = this.ctx.createGain();
     gain.gain.value = this.blipVolume;
     src.connect(gain).connect(this.ctx.destination);
+    src.onended = () => {
+      if (this.blipSource === src) this.blipSource = null;
+    };
+    this.blipSource = src;
     src.start();
   }
 
@@ -221,7 +240,9 @@ export class MusicPlayer {
 
   private async playAudio(url: string): Promise<void> {
     const audio = new Audio();
-    audio.crossOrigin = "anonymous";
+    // Do not set crossOrigin here. Dropbox share links redirect through hosts
+    // that omit CORS headers, and a plain media element can play them anyway.
+    // Requesting CORS only makes the browser reject otherwise playable audio.
     audio.loop = this.loop;
     audio.volume = Math.max(0, Math.min(1, this.volumeFn()));
     audio.src = url;

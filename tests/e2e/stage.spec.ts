@@ -162,3 +162,33 @@ test.describe("nullposts, flip and dance", () => {
     expect(failed, failed.join("\n")).toEqual([]);
   });
 });
+
+test("the preview sprite follows the chosen position", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const alice = await makeClient(browser, "Alice", uniqueName("Alice"), errors, failed);
+  await alice.locator('#left-tabs button[data-tab="preview"]').click();
+
+  const sprite = alice.locator(".preview-sprite");
+  await expect
+    .poll(() => sprite.evaluate((element) => element.getBoundingClientRect().width))
+    .toBeGreaterThan(0);
+
+  const position = alice.locator("#left-panel select").first();
+  for (const [value, fraction] of [
+    ["left", 0.25],
+    ["center", 0.5],
+    ["right", 0.75],
+  ] as const) {
+    await position.selectOption(value);
+    const centers = await alice.evaluate((f) => {
+      const stage = document.querySelector(".preview-stage")!.getBoundingClientRect();
+      const preview = document.querySelector(".preview-sprite")!.getBoundingClientRect();
+      return { expected: stage.x + stage.width * f, actual: preview.x + preview.width / 2 };
+    }, fraction);
+    expect(Math.abs(centers.actual - centers.expected)).toBeLessThan(2);
+  }
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});

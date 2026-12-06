@@ -20,6 +20,30 @@ async function closeTop(page: Page): Promise<void> {
   await page.locator("#modal-root .modal-close").last().click();
 }
 
+test("the name tag background follows textbox transparency", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const aliceNick = uniqueName("Alice");
+  const alice = await makePage(browser, "Alice", errors, failed);
+  await login(alice, aliceNick);
+  await say(alice, "hello");
+  await expect(alice.locator("#name-tag")).toHaveText(aliceNick);
+
+  const opacity = () =>
+    alice
+      .locator("#name-tag")
+      .evaluate((element) => Number.parseFloat(getComputedStyle(element, "::before").opacity));
+  expect(await opacity()).toBeCloseTo(0.6, 5);
+
+  await alice.evaluate(() => (window as any).mo.ui.openSettings("other"));
+  await setRange(alice, "Textbox transparency", 20);
+  await closeTop(alice);
+  expect(await opacity()).toBeCloseTo(0.2, 5);
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
+
 test("settings, sublocation and inventory survive a reload", async ({ browser }) => {
   const errors: string[] = [];
   const failed: string[] = [];

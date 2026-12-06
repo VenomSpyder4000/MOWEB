@@ -925,6 +925,8 @@ export class UI implements UIHooks {
       .then((ref) => {
         if (token !== this.previewToken) return;
         this.applySpriteScaled(sprite, ref, 1 / 3);
+        const position = local.chosenPosition;
+        sprite.style.left = position === "left" ? "25%" : position === "right" ? "75%" : "50%";
         sprite.style.transform = local.chosenOption === 0 ? "translateX(-50%) scaleX(-1)" : "translateX(-50%)";
       })
       .catch(() => {});
@@ -939,7 +941,6 @@ export class UI implements UIHooks {
     el.style.height = `${ref.h * scale}px`;
     el.style.backgroundSize = `${ref.sheetW * scale}px ${ref.sheetH * scale}px`;
     el.style.backgroundPosition = `${-ref.x * scale}px ${-ref.y * scale}px`;
-    el.style.marginLeft = `${(-ref.w * scale) / 2}px`;
   }
 
   private renderOtherTab(): void {
