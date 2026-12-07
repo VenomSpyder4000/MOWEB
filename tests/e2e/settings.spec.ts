@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./fixtures";
-import { login, makePage, say, uniqueName } from "./helpers";
+import { login, makePage, say, uniqueName, waitIdle } from "./helpers";
 
 async function checkSetting(page: Page, label: string): Promise<void> {
   await page.locator("#modal-root label.check", { hasText: label }).locator("input").check();
@@ -39,6 +39,48 @@ test("the name tag background follows textbox transparency", async ({ browser })
   await setRange(alice, "Textbox transparency", 20);
   await closeTop(alice);
   expect(await opacity()).toBeCloseTo(0.2, 5);
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
+
+test("NVL format stacks recent messages in one large textbox", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const aliceNick = uniqueName("Alice");
+  const alice = await makePage(browser, "Alice", errors, failed);
+  await login(alice, aliceNick);
+
+  await alice.evaluate(() => (window as any).mo.ui.openSettings("display"));
+  await checkSetting(alice, "NVL format");
+  await closeTop(alice);
+  await expect(alice.locator("#textbox")).toHaveClass(/nvl/);
+
+  await say(alice, "First NVL line");
+  await waitIdle(alice);
+  await say(alice, "Second NVL line");
+  await waitIdle(alice);
+
+  const lines = alice.locator("#text-content .nvl-line");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0)).toContainText("First NVL line");
+  await expect(lines.nth(1)).toContainText("Second NVL line");
+  await expect(lines.nth(0).locator(".nvl-speaker")).toHaveText(`${aliceNick}:`);
+  await expect(alice.locator("#name-tag")).toBeHidden();
+
+  const boxHeight = await alice
+    .locator("#textbox")
+    .evaluate((element) => element.getBoundingClientRect().height);
+  expect(boxHeight).toBeGreaterThan(250);
+
+  await alice.evaluate(() => (window as any).mo.ui.openSettings("display"));
+  await alice.locator("#modal-root label.check", { hasText: "NVL format" }).locator("input").uncheck();
+  await closeTop(alice);
+  await expect(alice.locator("#textbox")).not.toHaveClass(/nvl/);
+  await expect(alice.locator("#text-content .nvl-line")).toHaveCount(0);
+  await expect(alice.locator("#text-content")).toContainText("Second NVL line");
+  await expect(alice.locator("#name-tag")).toBeVisible();
+  await expect(alice.locator("#name-tag")).toHaveText(aliceNick);
 
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);

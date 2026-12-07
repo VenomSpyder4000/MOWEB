@@ -610,6 +610,53 @@ h4 {
   color: #ffe9b0;
 }
 
+/* NVL mode: one large novel-style text panel over the stage */
+
+.textbox.nvl {
+  left: 32px;
+  right: 32px;
+  top: 32px;
+  bottom: 18px;
+  width: auto;
+  height: auto;
+}
+
+.textbox.nvl .textbox-bg {
+  background-color: transparent;
+  background-size: 100% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+}
+
+.textbox.nvl .name-tag {
+  display: none;
+}
+
+.textbox.nvl .text-content {
+  padding: 24px 30px 22px;
+  font-size: 20px;
+  line-height: 1.48;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.nvl-line {
+  margin: 0 0 0.5em;
+}
+
+.nvl-line:last-child {
+  margin-bottom: 0;
+}
+
+.nvl-speaker {
+  margin-right: 0.35em;
+  color: #ffd98a;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* input + toolbar */
 
 .input-row {

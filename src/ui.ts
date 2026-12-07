@@ -17,6 +17,9 @@ import { isPlayableMusicUrl } from "./core/audio";
 type LeftTab = "preview" | "other" | "music";
 type RightTab = "ooc" | "online" | "volume" | "music";
 
+/** How many recent IC messages the NVL panel keeps on screen. */
+const NVL_MAX_MESSAGES = 8;
+
 interface ModalHandle {
   close: () => void;
   body: HTMLElement;
@@ -80,6 +83,7 @@ export class UI implements UIHooks {
   private typingQueue: string[] = [];
   private typingSpeed = 60;
   private prevSpeaker = "";
+  private nvlHistoryStart = 0;
   private pmModal: {
     root: HTMLElement;
     body: HTMLElement;
@@ -238,6 +242,7 @@ export class UI implements UIHooks {
     this.refreshToolbar();
     this.renderIcons();
     this.applyTextboxStyle();
+    this.applyTextboxMode();
     this.setLeftTab(this.leftTab);
     this.setRightTab(this.rightTab);
     this.renderLeftPanel();
@@ -443,6 +448,11 @@ export class UI implements UIHooks {
   }
 
   displayText(opts: DisplayTextOptions): void {
+    if (this.app.settings.nvl_mode) {
+      this.displayNvlText(opts);
+      return;
+    }
+
     const content = $("text-content");
     const tag = $("name-tag");
     const name = opts.rpgMode ? opts.displayName : opts.username;
@@ -498,6 +508,144 @@ export class UI implements UIHooks {
     }, interval);
   }
 
+  private displayNvlText(opts: DisplayTextOptions): void {
+    const content = $("text-content");
+    const box = $("textbox");
+    const name = opts.rpgMode ? opts.displayName : opts.username;
+    box.classList.toggle("rpg", opts.rpgMode);
+    $("name-tag").textContent = name;
+    this.setTransparency(opts.transparency);
+
+    this.stopTyping();
+    const line = make("div", "nvl-line");
+    if (name) line.appendChild(make("span", "nvl-speaker", `${name}:`));
+    const text = make("span", "nvl-text");
+    line.appendChild(text);
+    content.appendChild(line);
+    this.trimNvlLines();
+    this.scrollTextboxToBottom();
+
+    if (opts.colorId === 0 && !opts.instantText && !this.prefersReducedMotion()) {
+      this.typeNvlText(text, opts.content, opts.speed);
+      return;
+    }
+
+    this.applyColoredText(text, opts.content, opts.colorId, opts.suppressRainbow);
+    this.playColorSound(opts.colorId);
+    this.scrollTextboxToBottom();
+  }
+
+  private typeNvlText(span: HTMLSpanElement, text: string, speed: number): void {
+    this.stopTyping();
+    this.typingSpan = span;
+    this.typingQueue = [...text];
+    this.typingSpeed = Math.max(1, Math.min(60, speed));
+    const interval = 1000 / this.typingSpeed;
+    this.typingTimer = window.setInterval(() => {
+      const ch = this.typingQueue.shift();
+      if (ch === undefined) {
+        this.stopTyping();
+        return;
+      }
+      span.textContent += ch;
+      this.app.audio.playBlip();
+      this.scrollTextboxToBottom();
+    }, interval);
+  }
+
+  private trimNvlLines(): void {
+    const lines = $("text-content").querySelectorAll<HTMLElement>(".nvl-line");
+    for (let i = 0; i < lines.length - NVL_MAX_MESSAGES; i++) lines[i].remove();
+  }
+
+  private scrollTextboxToBottom(): void {
+    const content = $("text-content");
+    content.scrollTop = content.scrollHeight;
+  }
+
+  private applyColoredText(
+    parent: HTMLElement,
+    text: string,
+    colorId: number,
+    suppressRainbow: boolean,
+  ): void {
+    if (colorId === 5) {
+      this.appendRainbow(parent, text, suppressRainbow);
+      return;
+    }
+    if (colorId > 0) {
+      const color = COLOR_NAMES[colorId] ?? "normal";
+      const hex = color === "normal" ? "ffffff" : colorHex(color);
+      const span = make("span", "", text);
+      span.style.color = `#${hex}`;
+      parent.appendChild(span);
+      return;
+    }
+    parent.appendChild(make("span", "", text));
+  }
+
+  private playColorSound(colorId: number): void {
+    if (colorId === 5) {
+      this.app.audio.playGeneral("rainbow");
+      return;
+    }
+    if (colorId > 0) {
+      const color = COLOR_NAMES[colorId] ?? "normal";
+      this.app.audio.playGeneral(color === "golden" ? "gold" : color);
+    }
+  }
+
+  private logDisplayName(username: string): string {
+    if (!this.app.settings.rpg_mode) return username;
+    const user =
+      this.app.local?.username === username ? this.app.local : this.app.users.get(username);
+    const meta = user?.character ? this.app.assets.characterEntry(user.character) : null;
+    return meta?.display || username;
+  }
+
+  private renderNvlHistory(): void {
+    const content = $("text-content");
+    this.stopTyping();
+    content.replaceChildren();
+    const entries = this.logEntries
+      .slice(this.nvlHistoryStart)
+      .filter((entry) => !entry.system && !!entry.username)
+      .slice(-NVL_MAX_MESSAGES);
+    for (const entry of entries) {
+      const line = make("div", "nvl-line");
+      const name = this.logDisplayName(entry.username);
+      if (name) line.appendChild(make("span", "nvl-speaker", `${name}:`));
+      const text = make("span", "nvl-text");
+      this.applyColoredText(text, entry.text, entry.colorId ?? 0, this.app.settings.suppress_rainbow);
+      line.appendChild(text);
+      content.appendChild(line);
+    }
+    const last = entries[entries.length - 1];
+    $("name-tag").textContent = last ? this.logDisplayName(last.username) : "";
+    this.prevSpeaker = last?.username ?? "";
+    this.scrollTextboxToBottom();
+  }
+
+  private renderLastNormal(): void {
+    const content = $("text-content");
+    this.stopTyping();
+    content.replaceChildren();
+    const entry = [...this.logEntries].reverse().find((e) => !e.system && !!e.username);
+    if (!entry) {
+      $("name-tag").textContent = "";
+      this.prevSpeaker = "";
+      return;
+    }
+    const box = $("textbox");
+    box.classList.toggle("rpg", this.app.settings.rpg_mode);
+    $("name-tag").textContent = this.logDisplayName(entry.username);
+    const text = make("span");
+    this.applyColoredText(text, entry.text, entry.colorId ?? 0, this.app.settings.suppress_rainbow);
+    content.appendChild(text);
+    content.appendChild(document.createTextNode(" "));
+    this.prevSpeaker = entry.username;
+  }
+
   isTextboxDisplaying(): boolean {
     return this.typingTimer !== null;
   }
@@ -517,6 +665,7 @@ export class UI implements UIHooks {
     this.stopTyping();
     $("text-content").replaceChildren();
     this.prevSpeaker = "";
+    if (this.app.settings.nvl_mode) this.nvlHistoryStart = this.logEntries.length;
   }
 
   playing(label: string): void {
@@ -641,6 +790,7 @@ export class UI implements UIHooks {
     this.clearTextbox();
     $("name-tag").textContent = "";
     this.logEntries = [];
+    this.nvlHistoryStart = 0;
     $("main-log").replaceChildren();
     this.oocEntries = [];
     const oocLog = document.getElementById("ooc-log");
@@ -739,6 +889,24 @@ export class UI implements UIHooks {
     const img = this.app.assets.misc("textbox");
     if (img) bg.style.backgroundImage = `url("${img}")`;
     this.setTransparency(this.app.settings.textbox_transparency);
+  }
+
+  private applyTextboxMode(): void {
+    const box = $("textbox");
+    const bg = $("textbox-bg");
+    const nvl = this.app.settings.nvl_mode;
+    box.classList.toggle("nvl", nvl);
+    if (nvl) {
+      // The regular textbox art is stretched badly by the large NVL panel, so
+      // use a quiet translucent gradient like a visual-novel text layer.
+      bg.style.backgroundImage =
+        "linear-gradient(180deg, rgba(8, 8, 14, 0.62), rgba(3, 3, 8, 0.9))";
+      this.renderNvlHistory();
+    } else {
+      const img = this.app.assets.manifest ? this.app.assets.misc("textbox") : null;
+      bg.style.backgroundImage = img ? `url("${img}")` : "";
+      this.renderLastNormal();
+    }
   }
 
   private setTransparency(value: number): void {
@@ -1948,9 +2116,19 @@ export class UI implements UIHooks {
 
   private settingsDisplay(body: HTMLElement): void {
     body.appendChild(
-      this.checkbox("RPG mode: show character display names instead of usernames", this.app.settings.rpg_mode, (v) =>
-        this.app.updateSetting("rpg_mode", v),
-      ),
+      this.checkbox("RPG mode: show character display names instead of usernames", this.app.settings.rpg_mode, (v) => {
+        this.app.updateSetting("rpg_mode", v);
+        this.applyTextboxMode();
+      }),
+    );
+    body.appendChild(
+      this.checkbox("NVL format: show recent messages in a large novel-style textbox", this.app.settings.nvl_mode, (v) => {
+        this.app.updateSetting("nvl_mode", v);
+        this.applyTextboxMode();
+      }),
+    );
+    body.appendChild(
+      make("p", "hint", "NVL format collects recent chat lines in one large textbox over the stage."),
     );
   }
 

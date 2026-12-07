@@ -1,6 +1,7 @@
 export interface Settings {
   // Display
   rpg_mode: boolean;
+  nvl_mode: boolean;
   // Sound
   blip_volume: number;
   music_volume: number;
@@ -62,6 +63,7 @@ function isLocalDevHost(): boolean {
 export function defaultSettings(): Settings {
   return {
     rpg_mode: false,
+    nvl_mode: false,
     blip_volume: 100,
     music_volume: 100,
     effect_volume: 100,
