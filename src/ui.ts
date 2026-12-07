@@ -517,8 +517,10 @@ export class UI implements UIHooks {
     this.setTransparency(opts.transparency);
 
     this.stopTyping();
+    const previousSpeaker = content.lastElementChild?.getAttribute("data-speaker") ?? "";
     const line = make("div", "nvl-line");
-    if (name) line.appendChild(make("span", "nvl-speaker", `${name}:`));
+    line.dataset.speaker = name;
+    if (name && name !== previousSpeaker) line.appendChild(make("span", "nvl-speaker", `${name}:`));
     const text = make("span", "nvl-text");
     line.appendChild(text);
     content.appendChild(line);
@@ -554,8 +556,17 @@ export class UI implements UIHooks {
   }
 
   private trimNvlLines(): void {
-    const lines = $("text-content").querySelectorAll<HTMLElement>(".nvl-line");
+    const lines = [...$("text-content").querySelectorAll<HTMLElement>(".nvl-line")];
     for (let i = 0; i < lines.length - NVL_MAX_MESSAGES; i++) lines[i].remove();
+    this.ensureFirstNvlSpeaker();
+  }
+
+  private ensureFirstNvlSpeaker(): void {
+    const first = $("text-content").querySelector<HTMLElement>(".nvl-line");
+    if (!first || first.querySelector(".nvl-speaker")) return;
+    const speaker = first.dataset.speaker;
+    if (!speaker) return;
+    first.prepend(make("span", "nvl-speaker", `${speaker}:`));
   }
 
   private scrollTextboxToBottom(): void {
@@ -611,10 +622,13 @@ export class UI implements UIHooks {
       .slice(this.nvlHistoryStart)
       .filter((entry) => !entry.system && !!entry.username)
       .slice(-NVL_MAX_MESSAGES);
+    let previousSpeaker = "";
     for (const entry of entries) {
       const line = make("div", "nvl-line");
       const name = this.logDisplayName(entry.username);
-      if (name) line.appendChild(make("span", "nvl-speaker", `${name}:`));
+      line.dataset.speaker = name;
+      if (name && name !== previousSpeaker) line.appendChild(make("span", "nvl-speaker", `${name}:`));
+      previousSpeaker = name;
       const text = make("span", "nvl-text");
       this.applyColoredText(text, entry.text, entry.colorId ?? 0, this.app.settings.suppress_rainbow);
       line.appendChild(text);

@@ -66,6 +66,7 @@ test("NVL format stacks recent messages in one large textbox", async ({ browser 
   await expect(lines.nth(0)).toContainText("First NVL line");
   await expect(lines.nth(1)).toContainText("Second NVL line");
   await expect(lines.nth(0).locator(".nvl-speaker")).toHaveText(`${aliceNick}:`);
+  await expect(lines.nth(1).locator(".nvl-speaker")).toHaveCount(0);
   await expect(alice.locator("#name-tag")).toBeHidden();
 
   const boxHeight = await alice
