@@ -108,9 +108,10 @@ Slash commands: `/roll 2d6+3`, `/roll 4dF`, `/clear`, `/color red 'text'`, `/ref
 npm test            # run the unit tests once
 npm run test:watch  # re-run tests on change
 npm run test:e2e    # full Playwright suite (starts dev:local automatically)
-npm run build       # typecheck (tsc) then production build into dist/
-npm run build:all   # same, but include every local character pack
-npm run preview     # serve the production build locally
+npm run build       # typecheck then app build; character packs stay in public/assets
+npm run build:all   # self-contained build; copies every local character into dist/
+npm run preview     # serve dist/ plus the shared character folder
+npm run serve       # same server, for static hosting (--host/--port supported)
 npm run assets -- --source <path>   # regenerate public/assets from a MysteryOnline checkout
 ```
 
@@ -128,8 +129,8 @@ The client loads characters, locations, sounds, music metadata and images from
 original MO `musiclist.txt` plus its generated `musiclist.json` browser index.
 
 Only those two characters are redistributed in this repository. Additional character
-folders are ignored by git and must be hosted separately; do not commit community
-character art without permission.
+folders are ignored by git; keep them local or host them separately, and do not commit
+community character art without permission.
 
 Assets are served by the web server and fetched on demand; visitors do not install or
 download a character pack. Startup fetches the manifest, the small login avatar, and
@@ -148,20 +149,47 @@ npm run assets -- --source ../path-to-your-MysteryOnline-folder
 defaults to `public/assets`.) Only use art you are allowed to redistribute: the
 upstream code is GPL-3.0 but the community art belongs to its creators.
 
-The public repository only ships Narrator and RedHerring. Put locally generated packs
-with additional characters outside `public/assets` (for example `--out ../local-assets`)
-and serve them with the asset-base setting below. Character folders under
-`public/assets/characters/` are ignored by git except those two, so local art cannot be
-committed by accident.
+The public repository only ships Narrator and RedHerring. Locally generated packs can
+stay in `public/assets/characters/`; that folder is ignored by git except those two, so
+local art cannot be committed by accident. The default build leaves those packs in
+place, and `npm run preview` / `npm run serve` serve them from the same folder. You can
+also generate them elsewhere and use the asset-base setting below.
 
-### Hosting assets on a separate server or CDN
+### One character folder for dev and static hosting
 
-`npm run build` copies the shipped public assets into `dist/assets/`, but only the
-`Narrator` and `RedHerring` character folders, and filters the generated manifest to
-those characters. Extra local character packs stay out of `dist/` and still work with
-`npm run dev`. Use `npm run build:all` for a full bundle containing every local
-character. Serving `dist/` with any static web server is enough for same-origin
-hosting. To move assets to object storage or a CDN, point the client at the directory
+`public/assets/` is the single asset source. `npm run dev` serves it directly.
+`npm run build` builds the app into `dist/` and copies the small non-character assets
+(manifest, locations, sounds, music lists), but leaves the entire
+`public/assets/characters/` tree in place. This keeps `dist/` small even when the local
+character collection is many gigabytes.
+
+`npm run preview` and `npm run serve` serve `dist/` and map
+`/assets/characters/` to `public/assets/characters/`, so local preview and static
+hosting use the same character folder instead of duplicating it:
+
+```bash
+npm run build
+npm run preview
+```
+
+For a self-contained deployment where `dist/` must contain every character, run:
+
+```bash
+npm run build:all
+```
+
+That copies the character packs into `dist/assets/characters/` and produces a large
+bundle. A remote static host that cannot serve a second directory can deploy that
+bundle, or serve `public/assets/characters/` at `/assets/characters/` with an alias:
+
+```nginx
+root /path/to/moweb/dist;
+location /assets/characters/ {
+    alias /path/to/moweb/public/assets/characters/;
+}
+```
+
+To move assets to object storage or a CDN instead, point the client at the directory
 that contains `manifest.json`:
 
 ```bash
@@ -189,9 +217,10 @@ src/core/       assets (manifest, atlases), audio (Web Audio), settings (localSt
 src/app.ts      application state, message queue, commands, inventory, PMs, choices
 src/ui.ts       all DOM/UI: login, stage, panels, modals
 src/styles.css  styling
-scripts/        build-assets, dev-irc, gateway, dev-stack
+scripts/        build-assets, dev-irc, gateway, dev-stack, serve
 tests/          Vitest unit tests + e2e/ Playwright suite
-public/assets/  characters, locations, sounds, musiclist.txt/.json, manifest.json
+public/assets/  characters (shared by dev and preview), locations, sounds, manifest.json
+dist/           generated app; character packs are not copied here by default
 ```
 
 ## Troubleshooting
