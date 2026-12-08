@@ -109,6 +109,7 @@ npm test            # run the unit tests once
 npm run test:watch  # re-run tests on change
 npm run test:e2e    # full Playwright suite (starts dev:local automatically)
 npm run build       # typecheck (tsc) then production build into dist/
+npm run build:all   # same, but include every local character pack
 npm run preview     # serve the production build locally
 npm run assets -- --source <path>   # regenerate public/assets from a MysteryOnline checkout
 ```
@@ -155,9 +156,13 @@ committed by accident.
 
 ### Hosting assets on a separate server or CDN
 
-`npm run build` copies `public/assets/` into `dist/assets/`. Serving `dist/` with any
-static web server is enough for same-origin hosting. To move assets to object storage
-or a CDN, point the client at the directory that contains `manifest.json`:
+`npm run build` copies the shipped public assets into `dist/assets/`, but only the
+`Narrator` and `RedHerring` character folders, and filters the generated manifest to
+those characters. Extra local character packs stay out of `dist/` and still work with
+`npm run dev`. Use `npm run build:all` for a full bundle containing every local
+character. Serving `dist/` with any static web server is enough for same-origin
+hosting. To move assets to object storage or a CDN, point the client at the directory
+that contains `manifest.json`:
 
 ```bash
 # Build-time
