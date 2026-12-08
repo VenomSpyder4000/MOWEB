@@ -5,6 +5,9 @@
   "description": "Browser client for the MysteryOnline IRC visual novel protocol",
   "license": "GPL-3.0-or-later",
   "type": "module",
+  "engines": {
+    "node": ">=16.16.0"
+  },
   "scripts": {
     "dev": "vite",
     "dev:local": "node scripts/dev-stack.mjs",
@@ -18,10 +21,10 @@
     "dev-irc": "node scripts/dev-irc.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "1.44.1",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5",
-    "vitest": "^5.1.2"
+    "vite": "^4.5.14",
+    "vitest": "^0.34.6"
   },
   "dependencies": {
     "ws": "^8.18.0"

@@ -11,7 +11,9 @@ Stack: TypeScript, Vite, plain DOM/CSS (no UI framework), Web Audio. Tests use V
 
 ## What you need
 
-- **Node.js 18 or newer** (developed and checked on Node 22) and npm
+- **Node.js 16.16.0 or newer** and npm. The toolchain is pinned to Vite 4,
+  Vitest 0.34 and Playwright 1.44 so the oldest supported release is Node 16.16.0
+  (see `.nvmrc`); newer Node releases work too.
 - A modern desktop browser
 
 Nothing else. No Python and no IRC server install: a tiny local IRC server ships in `scripts/`.
