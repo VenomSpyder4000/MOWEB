@@ -105,13 +105,15 @@ export class EditModeController {
     document.addEventListener("keydown", this.onKeyDown, true);
   }
 
-  start(): boolean {
+  async start(): Promise<boolean> {
     if (this.active) return true;
     const character = this.app.local?.character;
     if (!character) {
       this.host.toast("Choose a character and join the stage first.", "error");
       return false;
     }
+    // The scene render is async and may still be in flight right after login.
+    await this.app.rerenderScene();
     if (!this.host.localSlot()) {
       this.host.toast("Your character is not on the stage", "error");
       return false;

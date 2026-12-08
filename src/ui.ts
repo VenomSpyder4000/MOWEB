@@ -2203,12 +2203,12 @@ export class UI implements UIHooks {
     );
 
     const character = this.app.local?.character;
-    const canEdit = Boolean(character && this.localSlot());
+    const canEdit = Boolean(character);
     body.appendChild(make("h4", "", "Character position"));
     const actions = make("div", "settings-actions");
     const edit = make("button", "primary", "Edit my character position…");
     edit.disabled = !canEdit;
-    edit.addEventListener("click", () => this.editMode.start());
+    edit.addEventListener("click", () => void this.editMode.start());
     const reset = make("button", "small-btn", "Reset my character position");
     reset.disabled = !canEdit;
     reset.addEventListener("click", () => {
