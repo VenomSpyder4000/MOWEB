@@ -2,15 +2,12 @@
 /**
  * Static server for a built MOWEB app.
  *
- * The default build does not copy character packs into `dist/`. This server
- * serves the app from `dist/` and maps `/assets/characters/` to
+ * The build never copies character packs into `dist/`. This server serves the
+ * app from `dist/` and maps `/assets/characters/` to
  * `public/assets/characters/`, so local dev and static hosting share one copy.
  *
  *   npm run preview
  *   npm run serve -- --host 0.0.0.0 --port 8080
- *
- * If `dist/assets/characters` exists (from `npm run build:all`), it is preferred
- * so a self-contained deployment works unchanged.
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -20,7 +17,6 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = path.join(root, "dist");
-const distCharactersDir = path.join(distDir, "assets", "characters");
 const sharedCharactersDir = path.join(root, "public", "assets", "characters");
 const charactersPrefix = "/assets/characters/";
 
@@ -65,11 +61,7 @@ function contentType(file) {
 
 function candidates(pathname) {
   if (pathname.startsWith(charactersPrefix)) {
-    const rel = pathname.slice(charactersPrefix.length);
-    return [
-      { root: distCharactersDir, rel },
-      { root: sharedCharactersDir, rel },
-    ];
+    return [{ root: sharedCharactersDir, rel: pathname.slice(charactersPrefix.length) }];
   }
   return [{ root: distDir, rel: pathname.replace(/^\/+/, "") }];
 }
@@ -192,9 +184,8 @@ if (!fs.existsSync(distDir)) {
   process.exit(1);
 }
 
-const hasBundledCharacters = fs.existsSync(distCharactersDir);
-if (!hasBundledCharacters && !fs.existsSync(sharedCharactersDir)) {
-  console.warn("[serve] no character folder found; character requests will 404.");
+if (!fs.existsSync(sharedCharactersDir)) {
+  console.warn(`[serve] ${sharedCharactersDir} does not exist; character requests will 404.`);
 }
 
 server.on("error", (error) => {
@@ -209,7 +200,7 @@ server.on("error", (error) => {
 server.listen(port, host, () => {
   console.log(`[serve] http://${host}:${port}`);
   console.log(`[serve] app: ${distDir}`);
-  console.log(`[serve] characters: ${hasBundledCharacters ? distCharactersDir : sharedCharactersDir}`);
+  console.log(`[serve] characters: ${sharedCharactersDir}`);
 });
 
 function shutdown() {

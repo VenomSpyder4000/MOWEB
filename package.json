@@ -12,7 +12,6 @@
     "dev": "vite",
     "dev:local": "node scripts/dev-stack.mjs",
     "build": "tsc --noEmit && vite build",
-    "build:all": "tsc --noEmit && vite build --mode all",
     "preview": "node scripts/serve.mjs",
     "serve": "node scripts/serve.mjs",
     "test": "vitest run",

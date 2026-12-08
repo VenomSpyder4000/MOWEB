@@ -109,7 +109,6 @@ npm test            # run the unit tests once
 npm run test:watch  # re-run tests on change
 npm run test:e2e    # full Playwright suite (starts dev:local automatically)
 npm run build       # typecheck then app build; character packs stay in public/assets
-npm run build:all   # self-contained build; copies every local character into dist/
 npm run preview     # serve dist/ plus the shared character folder
 npm run serve       # same server, for static hosting (--host/--port supported)
 npm run assets -- --source <path>   # regenerate public/assets from a MysteryOnline checkout
@@ -159,9 +158,10 @@ also generate them elsewhere and use the asset-base setting below.
 
 `public/assets/` is the single asset source. `npm run dev` serves it directly.
 `npm run build` builds the app into `dist/` and copies the small non-character assets
-(manifest, locations, sounds, music lists), but leaves the entire
-`public/assets/characters/` tree in place. This keeps `dist/` small even when the local
-character collection is many gigabytes.
+(manifest, locations, sounds, music lists), but never copies
+`public/assets/characters/`. This keeps `dist/` small even when the local character
+collection is many gigabytes; there is deliberately no build mode that copies character
+packs into `dist/`.
 
 `npm run preview` and `npm run serve` serve `dist/` and map
 `/assets/characters/` to `public/assets/characters/`, so local preview and static
@@ -172,15 +172,8 @@ npm run build
 npm run preview
 ```
 
-For a self-contained deployment where `dist/` must contain every character, run:
-
-```bash
-npm run build:all
-```
-
-That copies the character packs into `dist/assets/characters/` and produces a large
-bundle. A remote static host that cannot serve a second directory can deploy that
-bundle, or serve `public/assets/characters/` at `/assets/characters/` with an alias:
+`dist/` never contains character packs. A remote static host must serve
+`public/assets/characters/` at `/assets/characters/`; for example, with an alias:
 
 ```nginx
 root /path/to/moweb/dist;

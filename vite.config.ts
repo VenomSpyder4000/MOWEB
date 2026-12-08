@@ -9,14 +9,11 @@ function formatBytes(bytes: number): string {
 
 /**
  * Vite normally copies every file in `public/` into `dist/`. Character packs can
- * be many gigabytes, so the default build leaves `public/assets/characters/`
- * in place and copies only the small assets the app needs. The preview/static
+ * be many gigabytes, so the build never copies `public/assets/characters/`;
+ * only the small assets the app needs go into `dist/`. The preview/static
  * server maps `/assets/characters/` to that folder.
- *
- * `vite build --mode all` copies the character folders too, producing a
- * self-contained deployment.
  */
-function publicAssets(includeCharacters: boolean): Plugin {
+function publicAssets(): Plugin {
   let outDir = "";
   let publicDir = "";
   let logger = console;
@@ -35,19 +32,25 @@ function publicAssets(includeCharacters: boolean): Plugin {
       if (!shouldWrite || !publicDir || !fs.existsSync(publicDir)) return;
       fs.mkdirSync(outDir, { recursive: true });
 
+      // Character packs must never end up in dist/, even if a stale build left
+      // them behind or emptyOutDir was disabled.
+      for (const name of ["characters", "characters (1)"]) {
+        const stale = path.join(outDir, "assets", name);
+        if (fs.existsSync(stale)) {
+          fs.rmSync(stale, { recursive: true, force: true });
+          logger.info(`[assets] removed stale ${name}/ from dist/.`);
+        }
+      }
+
       let files = 0;
       let bytes = 0;
 
       const shouldCopy = (src: string): boolean => {
         const parts = path.relative(publicDir, src).split(path.sep);
 
-        // Ignore the accidental duplicate folder created by downloading the
-        // same character pack twice.
-        if (parts[0] === "assets" && parts[1] === "characters (1)") return false;
-
-        // Keep the whole character tree out of the default build. It is served
-        // from public/assets/characters by the preview/static server instead.
-        if (!includeCharacters && parts[0] === "assets" && parts[1] === "characters") {
+        // Character packs are always served from public/assets/characters by
+        // the preview/static server; never copy them into dist/.
+        if (parts[0] === "assets" && (parts[1] === "characters" || parts[1] === "characters (1)")) {
           return false;
         }
 
@@ -73,34 +76,27 @@ function publicAssets(includeCharacters: boolean): Plugin {
         bytes += stat.size;
       };
 
-      logger.info(
-        `[assets] copying public assets (${includeCharacters ? "including" : "excluding"} character packs)...`,
-      );
+      logger.info("[assets] copying public assets without character packs...");
       copyTree(publicDir, outDir);
 
-      if (includeCharacters) {
-        logger.info(`[assets] copied ${files} file(s), ${formatBytes(bytes)}.`);
-        return;
-      }
-
       const charactersDir = path.join(publicDir, "assets", "characters");
-      const skippedCharacters = fs.existsSync(charactersDir)
+      const characterFolders = fs.existsSync(charactersDir)
         ? fs.readdirSync(charactersDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length
         : 0;
 
       logger.info(
         `[assets] copied ${files} file(s), ${formatBytes(bytes)}; ` +
-          `${skippedCharacters} character folder(s) stay in public/assets/characters.`,
+          `${characterFolders} character folder(s) stay in public/assets/characters.`,
       );
       logger.info(
-        "[assets] serve that folder at /assets/characters (npm run preview does this), " +
-          "or use npm run build:all for a self-contained dist.",
+        "[assets] dist/ never contains character packs; serve public/assets/characters " +
+          "at /assets/characters (npm run preview does this).",
       );
     },
   };
 }
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   server: {
     port: 5173,
     host: "127.0.0.1",
@@ -109,5 +105,5 @@ export default defineConfig(({ mode }) => ({
     target: "es2022",
     copyPublicDir: false,
   },
-  plugins: [publicAssets(mode === "all")],
-}));
+  plugins: [publicAssets()],
+});
