@@ -42,6 +42,12 @@ test("/refresh, Alt+R and /random work from the chat input", async ({ browser })
   await alice.keyboard.press("Alt+r");
   await expect.poll(refreshCount).toBe(2);
 
+  await alice.locator('#left-tabs button[data-tab="other"]').click();
+  const refreshButton = alice.locator("#left-panel button", { hasText: "Refresh assets" });
+  await expect(refreshButton).toBeVisible();
+  await refreshButton.click();
+  await expect.poll(refreshCount).toBe(3);
+
   await say(alice, "/random nonsense");
   await expect(alice.locator("#toast")).toContainText("Usage: /random char|subloc|music");
 

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { createAssetIndex, dynamicAssetPayload } from "./scripts/asset-index.mjs";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
@@ -79,19 +80,69 @@ function publicAssets(): Plugin {
       logger.info("[assets] copying public assets without character packs...");
       copyTree(publicDir, outDir);
 
-      const charactersDir = path.join(publicDir, "assets", "characters");
-      const characterFolders = fs.existsSync(charactersDir)
-        ? fs.readdirSync(charactersDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length
-        : 0;
+      const assetsOut = path.join(outDir, "assets");
+      const index = createAssetIndex(path.join(publicDir, "assets"), { logger });
+      const manifest = index.manifest();
+      fs.mkdirSync(assetsOut, { recursive: true });
+      fs.writeFileSync(path.join(assetsOut, "manifest.json"), JSON.stringify(manifest, null, 2));
+      if (manifest.musicList) {
+        fs.writeFileSync(path.join(assetsOut, "musiclist.json"), JSON.stringify(index.musicListJson()));
+      }
 
       logger.info(
-        `[assets] copied ${files} file(s), ${formatBytes(bytes)}; ` +
-          `${characterFolders} character folder(s) stay in public/assets/characters.`,
+        `[assets] copied ${files} file(s), ${formatBytes(bytes)}; manifest lists ` +
+          `${manifest.characters.length} character(s) and ${Object.keys(manifest.locations).length} location(s).`,
       );
       logger.info(
         "[assets] dist/ never contains character packs; serve public/assets/characters " +
           "at /assets/characters (npm run preview does this).",
       );
+    },
+  };
+}
+
+/**
+ * In dev, serve a manifest and character metadata generated from the folders
+ * currently on disk. Vite's normal public-file middleware still serves avatars,
+ * atlases, locations and audio; this only replaces the JSON index files.
+ */
+function dynamicAssets(): Plugin {
+  let index: ReturnType<typeof createAssetIndex> | null = null;
+
+  return {
+    name: "mo-dynamic-assets",
+    apply: "serve",
+    configResolved(config) {
+      index = createAssetIndex(path.join(config.publicDir, "assets"), { logger: config.logger });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!index || (req.method !== "GET" && req.method !== "HEAD")) return next();
+
+        let pathname: string;
+        try {
+          pathname = new URL(req.url || "/", "http://localhost").pathname;
+        } catch {
+          return next();
+        }
+
+        let payload: unknown;
+        try {
+          payload = dynamicAssetPayload(pathname, index);
+        } catch (error) {
+          server.config.logger.error(
+            `[assets] ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return next();
+        }
+        if (payload === undefined) return next();
+
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        if (req.method === "HEAD") res.end();
+        else res.end(JSON.stringify(payload));
+      });
     },
   };
 }
@@ -105,5 +156,5 @@ export default defineConfig({
     target: "es2022",
     copyPublicDir: false,
   },
-  plugins: [publicAssets()],
+  plugins: [publicAssets(), dynamicAssets()],
 });

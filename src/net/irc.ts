@@ -9,6 +9,8 @@ export interface IRCConfig {
   url: string;
   nick: string;
   channel: string;
+  /** Web-only companion channel for sprite transforms. */
+  companionChannel?: string;
   key?: string;
   /** Sent as USER <nick> 0 * :<realname>. */
   realname?: string;
@@ -27,6 +29,14 @@ export interface IRCHandlers {
   onSelfKicked?: (reason: string) => void;
   onNick?: (oldNick: string, newNick: string) => void;
   onNames?: (nicks: string[]) => void;
+  onCompanionMessage?: (nick: string, text: string) => void;
+  onCompanionJoin?: (nick: string) => void;
+  onCompanionPart?: (nick: string) => void;
+  onCompanionQuit?: (nick: string) => void;
+  onCompanionNames?: (nicks: string[]) => void;
+  onCompanionNick?: (oldNick: string, newNick: string) => void;
+  onCompanionReady?: () => void;
+  onCompanionRejected?: (reason: string) => void;
   onNickInUse?: (suggested: string) => void;
   onSelfNick?: (nick: string) => void;
   onNotice?: (text: string) => void;
@@ -43,6 +53,7 @@ export class IRCClient {
   private handlers: IRCHandlers = {};
   private manualClose = false;
   private hasJoined = false;
+  private companionJoined = false;
   private reconnectAttempt = 0;
   private reconnectTimer: number | null = null;
   private trySubprotocol = true;
@@ -52,6 +63,7 @@ export class IRCClient {
   private generation = 0;
   /** Suppresses the same channel frame delivered twice by a proxy/history replay. */
   private lastChannelMessage = { key: "", at: 0 };
+  private lastCompanionMessage = { key: "", at: 0 };
   private static readonly DUPLICATE_WINDOW_MS = 500;
 
   setHandlers(handlers: IRCHandlers): void {
@@ -62,6 +74,7 @@ export class IRCClient {
     this.config = { ...config };
     this.manualClose = false;
     this.hasJoined = false;
+    this.companionJoined = false;
     this.reconnectAttempt = 0;
     this.trySubprotocol = true;
     this.subprotocolFallbackDone = false;
@@ -75,6 +88,7 @@ export class IRCClient {
   disconnect(): void {
     this.manualClose = true;
     this.hasJoined = false;
+    this.companionJoined = false;
     this.generation++;
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
@@ -97,8 +111,25 @@ export class IRCClient {
     return this.config?.channel ?? "";
   }
 
+  get companionChannel(): string {
+    return this.config?.companionChannel ?? "";
+  }
+
+  /** True after the server confirmed our JOIN to the companion channel. */
+  get hasCompanion(): boolean {
+    return this.companionJoined;
+  }
+
   sendPayload(payload: string): void {
     this.sendRaw(`PRIVMSG ${this.channel} :${payload}`);
+  }
+
+  /** Send a web-only transform line. Silently no-op until the companion JOIN succeeds. */
+  sendCompanion(payload: string): boolean {
+    if (!this.companionChannel || !this.companionJoined) return false;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.sendRaw(`PRIVMSG ${this.companionChannel} :${payload}`);
+    return true;
   }
 
   sendPrivate(target: string, text: string): void {
@@ -128,7 +159,10 @@ export class IRCClient {
     const generation = ++this.generation;
     this.ws = null;
     this.buffer = "";
+    this.hasJoined = false;
+    this.companionJoined = false;
     this.lastChannelMessage = { key: "", at: 0 };
+    this.lastCompanionMessage = { key: "", at: 0 };
     if (previous) {
       previous.onopen = null;
       previous.onmessage = null;
@@ -261,6 +295,7 @@ export class IRCClient {
       }
       case "353": {
         // :server 353 me = #chan :@a +b c
+        const channel = (params.find((part) => part.startsWith("#")) ?? "").toLowerCase();
         const namesRaw = trailing ?? "";
         const nicks = namesRaw
           .split(/\s+/)
@@ -274,40 +309,93 @@ export class IRCClient {
               n !== this.config?.nick &&
               n !== "ChanServ",
           );
-        this.handlers.onNames?.([...new Set(nicks)]);
+        const unique = [...new Set(nicks)];
+        if (channel === (this.config?.channel ?? "").toLowerCase()) {
+          this.handlers.onNames?.(unique);
+        } else if (channel === (this.config?.companionChannel ?? "").toLowerCase()) {
+          this.handlers.onCompanionNames?.(unique);
+        }
+        break;
+      }
+      case "403":
+      case "405":
+      case "471":
+      case "473":
+      case "474":
+      case "475": {
+        const channel = (params.find((part) => part.startsWith("#")) ?? "").toLowerCase();
+        if (channel && channel === (this.config?.companionChannel ?? "").toLowerCase()) {
+          this.companionJoined = false;
+          this.handlers.onCompanionRejected?.(trailing ?? params.join(" "));
+        }
         break;
       }
       case "JOIN": {
         const channel = (trailing ?? params[0] ?? "").toLowerCase();
-        if (channel !== (this.config?.channel ?? "").toLowerCase()) break;
-        if (nick === this.config?.nick) {
-          if (!this.hasJoined) {
-            this.hasJoined = true;
-            this.handlers.onJoined?.();
+        const main = (this.config?.channel ?? "").toLowerCase();
+        const companion = (this.config?.companionChannel ?? "").toLowerCase();
+        if (channel === main) {
+          if (nick === this.config?.nick) {
+            if (!this.hasJoined) {
+              this.hasJoined = true;
+              this.joinCompanion();
+              this.handlers.onJoined?.();
+            }
+          } else {
+            this.handlers.onJoin?.(nick);
           }
-        } else {
-          this.handlers.onJoin?.(nick);
+        } else if (channel === companion) {
+          if (nick === this.config?.nick) {
+            if (!this.companionJoined) {
+              this.companionJoined = true;
+              this.handlers.onCompanionReady?.();
+            }
+          } else {
+            this.handlers.onCompanionJoin?.(nick);
+          }
         }
         break;
       }
       case "PART": {
         const channel = (params[0] ?? "").toLowerCase();
-        if (channel !== (this.config?.channel ?? "").toLowerCase()) break;
-        this.handlers.onPart?.(nick);
+        const main = (this.config?.channel ?? "").toLowerCase();
+        const companion = (this.config?.companionChannel ?? "").toLowerCase();
+        if (channel === main) {
+          this.handlers.onPart?.(nick);
+        } else if (channel === companion) {
+          if (nick.toLowerCase() === (this.config?.nick ?? "").toLowerCase()) {
+            this.companionJoined = false;
+            this.handlers.onCompanionRejected?.(trailing ?? "left companion channel");
+          } else {
+            this.handlers.onCompanionPart?.(nick);
+          }
+        }
         break;
       }
       case "QUIT":
         this.handlers.onQuit?.(nick);
+        this.handlers.onCompanionQuit?.(nick);
         break;
       case "KICK": {
         const channel = (params[0] ?? "").toLowerCase();
-        if (channel !== (this.config?.channel ?? "").toLowerCase()) break;
+        const main = (this.config?.channel ?? "").toLowerCase();
+        const companion = (this.config?.companionChannel ?? "").toLowerCase();
         const victim = params[1] ?? nick;
-        if (victim.toLowerCase() === (this.config?.nick ?? "").toLowerCase()) {
-          this.hasJoined = false;
-          this.handlers.onSelfKicked?.(trailing ?? "");
-        } else {
-          this.handlers.onKick?.(victim);
+        const self = victim.toLowerCase() === (this.config?.nick ?? "").toLowerCase();
+        if (channel === main) {
+          if (self) {
+            this.hasJoined = false;
+            this.handlers.onSelfKicked?.(trailing ?? "");
+          } else {
+            this.handlers.onKick?.(victim);
+          }
+        } else if (channel === companion) {
+          if (self) {
+            this.companionJoined = false;
+            this.handlers.onCompanionRejected?.(trailing ?? "kicked from companion channel");
+          } else {
+            this.handlers.onCompanionPart?.(victim);
+          }
         }
         break;
       }
@@ -318,6 +406,7 @@ export class IRCClient {
           this.config!.nick = newNick;
         }
         this.handlers.onNick?.(nick, newNick);
+        this.handlers.onCompanionNick?.(nick, newNick);
         break;
       }
       case "PRIVMSG": {
@@ -337,6 +426,18 @@ export class IRCClient {
           }
           this.lastChannelMessage = { key, at: now };
           this.handlers.onChannelMessage?.(nick, text);
+        } else if (target.toLowerCase() === (this.config?.companionChannel ?? "").toLowerCase()) {
+          if (this.companionChannel === "") break;
+          const key = `${nick.toLowerCase()}\u0000${text}`;
+          const now = Date.now();
+          if (
+            key === this.lastCompanionMessage.key &&
+            now - this.lastCompanionMessage.at < IRCClient.DUPLICATE_WINDOW_MS
+          ) {
+            break;
+          }
+          this.lastCompanionMessage = { key, at: now };
+          this.handlers.onCompanionMessage?.(nick, text);
         } else if (target.toLowerCase() === (this.config?.nick ?? "").toLowerCase()) {
           this.handlers.onPrivateMessage?.(nick, text);
         }
@@ -357,5 +458,10 @@ export class IRCClient {
     if (!this.config) return;
     const { channel, key } = this.config;
     this.sendRaw(key && key.trim() ? `JOIN ${channel} ${key.trim()}` : `JOIN ${channel}`);
+  }
+
+  private joinCompanion(): void {
+    if (!this.config?.companionChannel || this.companionJoined) return;
+    this.sendRaw(`JOIN ${this.config.companionChannel}`);
   }
 }

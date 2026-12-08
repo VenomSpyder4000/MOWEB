@@ -123,10 +123,11 @@ export class AssetManager {
   private characters = new Map<string, Promise<CharacterMeta>>();
 
   async init(): Promise<Manifest> {
+    this.characters.clear();
     const res = await fetch(assetUrl("manifest.json"), { cache: "no-cache" });
     if (!res.ok) {
       throw new Error(
-        "assets/manifest.json is missing. Run `npm run assets -- --source <MysteryOnline checkout>` first.",
+        "assets/manifest.json is missing. Make sure the asset server is running, or add assets under public/assets/.",
       );
     }
     this.manifest = (await res.json()) as Manifest;
@@ -183,7 +184,7 @@ export class AssetManager {
     const actual = this.characterIndex.some((c) => c.name === name) ? name : fallback;
     let p = this.characters.get(actual);
     if (!p) {
-      p = fetch(assetUrl(`characters/${encodeURIComponent(actual)}/character.json`))
+      p = fetch(assetUrl(`characters/${encodeURIComponent(actual)}/character.json`), { cache: "no-cache" })
         .then((res) => {
           if (!res.ok) throw new Error(`Could not load character ${actual}`);
           return res.json() as Promise<CharacterMeta>;
@@ -355,7 +356,7 @@ export class AssetManager {
   async musicList(): Promise<MusicSection[]> {
     const name = this.requireManifest().musicList;
     if (!name) return [];
-    const res = await fetch(assetUrl(name));
+    const res = await fetch(assetUrl(name), { cache: "no-cache" });
     if (!res.ok) return [];
     return (await res.json()) as MusicSection[];
   }

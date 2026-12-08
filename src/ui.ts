@@ -13,6 +13,8 @@ import type {
 import { COLOR_NAMES, RAINBOW_COLORS, RAINBOW_PASTEL, POSITIONS } from "./protocol/types";
 import type { CharacterMeta, MusicSection, MusicTrack, SpriteRef } from "./core/assets";
 import { isPlayableMusicUrl } from "./core/audio";
+import { spriteTransformCss } from "./core/transform";
+import { EditModeController, type EditSlot } from "./editmode";
 
 type LeftTab = "preview" | "other" | "music";
 type RightTab = "ooc" | "online" | "volume" | "music";
@@ -100,6 +102,7 @@ export class UI implements UIHooks {
   private tooltipTimer: number | null = null;
   private musicTreeQuery = "";
   private loginChar = "RedHerring";
+  private editMode!: EditModeController;
 
   constructor(app: App) {
     this.app = app;
@@ -107,6 +110,12 @@ export class UI implements UIHooks {
 
   mount(): void {
     this.buildShell();
+    this.editMode = new EditModeController(this.app, {
+      stage: $("stage"),
+      localSlot: () => this.localSlot(),
+      closeSettings: () => this.closeTopModal(),
+      toast: (message, kind) => this.toast(message, kind),
+    });
     this.bindStatic();
     this.renderLoginChar();
     this.setupStageScaling();
@@ -179,6 +188,21 @@ export class UI implements UIHooks {
                 <img class="stage-fg" id="stage-fg" alt="">
                 <div class="slot slot-overlay" id="slot-overlay"><div class="sprite"></div></div>
                 <div class="stage-cg" id="stage-cg"></div>
+                <div class="edit-overlay" id="edit-overlay" hidden>
+                  <div class="edit-toolbar" id="edit-toolbar" role="toolbar" aria-label="Character edit controls">
+                    <button id="edit-apply" class="primary" aria-label="Apply character adjustment">Apply</button>
+                    <button id="edit-cancel" aria-label="Cancel character adjustment">Cancel</button>
+                    <button id="edit-reset" aria-label="Reset character adjustment">Reset</button>
+                    <span class="edit-readout" id="edit-readout" aria-live="polite"></span>
+                  </div>
+                  <div class="edit-box" id="edit-box">
+                    <span class="edit-handle nw" data-handle="nw"></span>
+                    <span class="edit-handle ne" data-handle="ne"></span>
+                    <span class="edit-handle sw" data-handle="sw"></span>
+                    <span class="edit-handle se" data-handle="se"></span>
+                    <span class="edit-rotate" data-handle="rotate" title="Rotate"></span>
+                  </div>
+                </div>
                 <div class="textbox" id="textbox">
                   <div class="textbox-bg" id="textbox-bg"></div>
                   <div class="name-tag" id="name-tag"></div>
@@ -236,7 +260,11 @@ export class UI implements UIHooks {
     if (boxChar) document.documentElement.style.setProperty("--boxchar", `url("${boxChar}")`);
     if (textbox) document.documentElement.style.setProperty("--textbox-img", `url("${textbox}")`);
     const username = $("login-username") as HTMLInputElement;
-    username.value = this.app.settings.last_username === "YourUsernameHere" ? "" : this.app.settings.last_username;
+    // Asset loading can finish after the user starts typing; never clobber it.
+    if (!username.value.trim()) {
+      username.value =
+        this.app.settings.last_username === "YourUsernameHere" ? "" : this.app.settings.last_username;
+    }
     this.loginChar = this.app.settings.last_character || "RedHerring";
     this.renderLoginChar();
     this.refreshToolbar();
@@ -445,6 +473,7 @@ export class UI implements UIHooks {
   sceneChanged(model: SceneModel): void {
     this.currentScene = model;
     this.renderScene(model);
+    this.editMode?.sceneChanged(model);
   }
 
   displayText(opts: DisplayTextOptions): void {
@@ -791,10 +820,12 @@ export class UI implements UIHooks {
   }
 
   disconnected(): void {
+    this.editMode?.stop(true);
     this.toast("Disconnected from IRC. Reconnecting…", "error");
   }
 
   loggedOut(message = "Disconnected."): void {
+    this.editMode?.stop(true);
     this.restoreTitle();
     this.pmFlag = false;
     this.unreadPM.clear();
@@ -828,6 +859,20 @@ export class UI implements UIHooks {
   }
 
   // ------------------------------------------------------------- scene
+
+  private localSlot(): EditSlot | null {
+    const username = this.app.local?.username;
+    const scene = this.currentScene;
+    if (!username || !scene || scene.cg) return null;
+    for (const which of ["left", "center", "right", "overlay"] as const) {
+      const data = scene[which];
+      if (data?.username !== username) continue;
+      const slot = $(`slot-${which}`);
+      const sprite = slot.querySelector<HTMLElement>(".sprite");
+      if (sprite) return { slot, sprite, flip: data.flip };
+    }
+    return null;
+  }
 
   private renderScene(model: SceneModel): void {
     ($("stage-bg") as HTMLImageElement).src = model.background;
@@ -866,7 +911,7 @@ export class UI implements UIHooks {
     slot.hidden = false;
     slot.dataset.slot = which;
     this.applySpriteSheet(sprite, data.ref, false);
-    sprite.style.transform = `translateX(-50%)${data.flip ? " scaleX(-1)" : ""}`;
+    sprite.style.transform = spriteTransformCss(data.transform, data.flip);
   }
 
   private applySpriteSheet(el: HTMLElement, ref: SpriteRef, stretch: boolean): void {
@@ -896,6 +941,7 @@ export class UI implements UIHooks {
     const scale = Math.max(0.25, Math.min(1.5, Math.min(width / 800, availHeight / 600)));
     stage.style.transform = `translateX(-50%) scale(${scale})`;
     wrap.style.height = `${Math.round(600 * scale)}px`;
+    this.editMode?.stageScaled();
   }
 
   private applyTextboxStyle(): void {
@@ -1149,7 +1195,27 @@ export class UI implements UIHooks {
       "hint",
       "Dance makes every dancing user in the same sublocation flip together when one of them sends a nullpost.",
     );
-    panel.append(trans, speed, danceLabel, tip);
+
+    const refresh = make("button", "primary", "Refresh assets");
+    const refreshHint = make(
+      "p",
+      "hint",
+      "Reload characters, locations, sounds and music from public/assets. Same as /refresh (Alt+R).",
+    );
+    refresh.addEventListener("click", async () => {
+      refresh.disabled = true;
+      refresh.textContent = "Refreshing…";
+      try {
+        await this.app.refresh();
+      } finally {
+        refresh.disabled = false;
+        refresh.textContent = "Refresh assets";
+      }
+    });
+    const refreshBox = make("div", "asset-refresh");
+    refreshBox.append(refresh, refreshHint);
+
+    panel.append(trans, speed, danceLabel, tip, refreshBox);
   }
 
   private sliderRow(
@@ -1211,7 +1277,7 @@ export class UI implements UIHooks {
     const q = query.trim();
     const sections = this.app.musicSections;
     if (!sections.length) {
-      host.appendChild(make("p", "hint", "No music list is installed. Put musiclist.txt in the asset source and rebuild assets."));
+      host.appendChild(make("p", "hint", "No music list is installed. Put musiclist.txt in public/assets/ and use /refresh."));
       return;
     }
     if (q.startsWith("[")) {
@@ -2135,6 +2201,41 @@ export class UI implements UIHooks {
         this.applyTextboxMode();
       }),
     );
+
+    const character = this.app.local?.character;
+    const canEdit = Boolean(character && this.localSlot());
+    body.appendChild(make("h4", "", "Character position"));
+    const actions = make("div", "settings-actions");
+    const edit = make("button", "primary", "Edit my character position…");
+    edit.disabled = !canEdit;
+    edit.addEventListener("click", () => this.editMode.start());
+    const reset = make("button", "small-btn", "Reset my character position");
+    reset.disabled = !canEdit;
+    reset.addEventListener("click", () => {
+      if (character) this.app.resetSpriteTransform(character);
+    });
+    actions.append(edit, reset);
+    body.append(
+      actions,
+      make(
+        "p",
+        "hint",
+        canEdit
+          ? "Move, resize and rotate your own character. Other MOWEB users will see it; desktop MO users will not."
+          : "Log in and be on stage to edit your character position.",
+      ),
+      this.checkbox(
+        "Share my character adjustments with other MOWEB users",
+        this.app.settings.share_transform,
+        (v) => this.app.setShareTransform(v),
+      ),
+      this.checkbox(
+        "Show other players' character adjustments",
+        this.app.settings.show_remote_transforms,
+        (v) => this.app.setShowRemoteTransforms(v),
+      ),
+    );
+
     body.appendChild(
       this.checkbox("NVL format: show recent messages in a large novel-style textbox", this.app.settings.nvl_mode, (v) => {
         this.app.updateSetting("nvl_mode", v);

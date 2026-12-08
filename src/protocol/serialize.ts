@@ -1,4 +1,5 @@
 import type { ChatFields, IconFields } from "./types";
+import { clampTransform, identityTransform, type SpriteTransform } from "../core/transform";
 import { escapeKivy, sanitizeFreeText, joinChoiceOptions } from "./escape";
 
 const encoder = new TextEncoder();
@@ -134,4 +135,28 @@ export function serializeChoiceAnswer(
 ): string {
   const w = typeof whisper === "boolean" ? (whisper ? "True" : "False") : whisper;
   return `ch2#${questioner}#${w}#${sanitizeFreeText(option)}`;
+}
+
+/** Serialize a web-client-only sprite transform for the companion channel. */
+export function serializeTransform(
+  transform: SpriteTransform,
+  character: string,
+  live = false,
+  identity = false,
+): string {
+  const current = identity ? identityTransform() : clampTransform(transform);
+  const flags = (live ? 1 : 0) | (identity ? 2 : 0);
+  const round = (value: number, places: number): string => {
+    const factor = 10 ** places;
+    return String(Math.round(value * factor) / factor);
+  };
+  return [
+    "xf1",
+    String(Math.round(current.x)),
+    String(Math.round(current.y)),
+    round(current.scale, 3),
+    round(current.rotation, 1),
+    String(flags),
+    String(character).replace(/[\r\n]/g, " "),
+  ].join("#");
 }

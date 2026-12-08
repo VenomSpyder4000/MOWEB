@@ -147,12 +147,14 @@ src/core/assets.ts   configurable asset base (env/runtime), on-demand manifest/c
                      loading (bottom-left Y origin converted), sprite lookup, soundUrl()
 src/core/audio.ts    Web Audio blips/SFX/music (+ YouTube iframe), volume curve (v/100)^2,
                      setSoundResolver()
-src/core/settings.ts defaults + localStorage persistence (SettingsStore)
-src/net/irc.ts       IRC over WebSocket: register, JOIN, NAMES, PART/KICK/NICK, nick-in-use,
-                     reconnect with backoff, PING
+src/core/settings.ts defaults + localStorage persistence (SettingsStore), companion channel
+src/core/transform.ts sprite transform type, clamping and CSS string builder (pure, unit-tested)
+src/editmode.ts      mouse/touch/keyboard overlay for moving, scaling and rotating the local sprite
+src/net/irc.ts       IRC over WebSocket: register, main + companion channels, NAMES,
+                     PART/KICK/NICK, nick-in-use, reconnect with backoff, PING
 src/protocol/        types, parse (dispatch order), serialize (limits, # sanitizing, byte
                      length), escape (Kivy &bl; &br; &amp;), dice
-scripts/             build-assets.mjs, dev-irc.mjs, gateway.mjs, dev-stack.mjs
+scripts/             asset-index.mjs, dev-irc.mjs, gateway.mjs, dev-stack.mjs, serve.mjs
 tests/               protocol/audio/assets unit tests + e2e/ (Playwright, helpers/fixtures)
 public/assets/       characters/, locations/, sounds/, misc_img/, manifest.json, help/rules
 ```
@@ -274,11 +276,13 @@ identically: IC, nullposts, colors, SFX, LOOC, rolls, items, choices. Update `do
 and fix any difference in the web client.
 
 **5. Content.** Done: the character index stays metadata-only and atlases load on demand.
-Only Narrator and RedHerring are redistributed here; additional characters must live on a
-separate asset host and are ignored by git under `public/assets/characters/`.
+Only Narrator and RedHerring are redistributed here; additional characters can stay local in
+`public/assets/characters/` (ignored by git) or live on a separate asset host.
 `VITE_ASSET_BASE_URL` / runtime metadata can serve that external asset tree from a separate
-host or CDN. The real `musiclist.txt` is tracked now; `build-assets.mjs` converts it to
-`musiclist.json` and can reuse the existing copy when the original client checkout is absent.
+host or CDN. The real `musiclist.txt` is tracked now; `scripts/asset-index.mjs` converts it
+to `musiclist.json` on demand for the dev/preview server and at build time for `dist/`.
+Character and location folders dropped into `public/assets/` are picked up by `/refresh`
+(Alt+R) or a page reload without restarting the server.
 
 **6. DLC import.** "Import character .zip" via a file picker (JSZip, store in IndexedDB, merge
 into the character index). No network fetches of user-supplied links.

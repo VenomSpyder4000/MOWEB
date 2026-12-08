@@ -118,6 +118,22 @@ export interface ChoiceAnswerEvent {
   option: string;
 }
 
+/**
+ * Web-only companion-channel message. It is deliberately not part of MOEvent:
+ * main-channel parsing must keep treating unknown payloads as OOC text.
+ */
+export interface TransformEvent {
+  type: "transform";
+  sender: string;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  live: boolean;
+  identity: boolean;
+  character: string;
+}
+
 export type MOEvent =
   | ChatEvent
   | IconEvent

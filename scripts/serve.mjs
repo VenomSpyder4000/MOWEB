@@ -14,11 +14,13 @@ import http from "node:http";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { createAssetIndex, dynamicAssetPayload } from "./asset-index.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = path.join(root, "dist");
 const sharedCharactersDir = path.join(root, "public", "assets", "characters");
 const charactersPrefix = "/assets/characters/";
+const assetIndex = createAssetIndex(path.join(root, "public", "assets"));
 
 const args = process.argv.slice(2);
 function arg(name, fallback) {
@@ -130,6 +132,21 @@ const server = http.createServer((req, res) => {
   } catch {
     res.writeHead(400);
     res.end("Bad Request");
+    return;
+  }
+
+  let payload;
+  try {
+    payload = dynamicAssetPayload(pathname, assetIndex);
+  } catch (error) {
+    console.error("[serve] asset index error:", error);
+  }
+  if (payload !== undefined) {
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-cache",
+    });
+    res.end(req.method === "HEAD" ? undefined : JSON.stringify(payload));
     return;
   }
 

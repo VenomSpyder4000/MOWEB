@@ -1,7 +1,12 @@
+import { clampTransform, type SpriteTransform } from "./transform";
+
 export interface Settings {
   // Display
   rpg_mode: boolean;
   nvl_mode: boolean;
+  share_transform: boolean;
+  show_remote_transforms: boolean;
+  sprite_transforms: Record<string, SpriteTransform>;
   // Sound
   blip_volume: number;
   music_volume: number;
@@ -54,6 +59,31 @@ export const DEFAULT_CHANNEL = "#mysterychannel";
 /** `npm run dev:local` starts a gateway on this address. */
 export const LOCAL_WS_URL = "ws://127.0.0.1:8090";
 
+/** Web clients exchange sprite transforms in a companion channel. */
+export function companionChannel(main: string): string {
+  return `${main}-web`;
+}
+
+/** Validate everything from localStorage so bad JSON cannot break rendering. */
+export function sanitizeSpriteTransforms(value: unknown): Record<string, SpriteTransform> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, SpriteTransform> = {};
+  for (const [character, raw] of Object.entries(value)) {
+    if (!character || !raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const entry = raw as Partial<SpriteTransform>;
+    if (typeof entry.x !== "number" || typeof entry.y !== "number") continue;
+    if (typeof entry.scale !== "number" || typeof entry.rotation !== "number") continue;
+    out[character] = clampTransform(entry);
+  }
+  return out;
+}
+
+export function getSpriteTransform(settings: Settings, character: string | null | undefined): SpriteTransform {
+  if (!character) return { x: 0, y: 0, scale: 1, rotation: 0 };
+  const saved = settings.sprite_transforms[character];
+  return saved ? { ...saved } : { x: 0, y: 0, scale: 1, rotation: 0 };
+}
+
 function isLocalDevHost(): boolean {
   if (typeof window === "undefined" || !window.location) return false;
   const host = window.location.hostname.toLowerCase();
@@ -64,6 +94,9 @@ export function defaultSettings(): Settings {
   return {
     rpg_mode: false,
     nvl_mode: false,
+    share_transform: true,
+    show_remote_transforms: true,
+    sprite_transforms: {},
     blip_volume: 100,
     music_volume: 100,
     effect_volume: 100,
@@ -128,6 +161,13 @@ export class SettingsStore {
       return {
         ...defaults,
         ...parsed,
+        share_transform:
+          typeof parsed.share_transform === "boolean" ? parsed.share_transform : defaults.share_transform,
+        show_remote_transforms:
+          typeof parsed.show_remote_transforms === "boolean"
+            ? parsed.show_remote_transforms
+            : defaults.show_remote_transforms,
+        sprite_transforms: sanitizeSpriteTransforms(parsed.sprite_transforms),
         keybindings: { ...defaults.keybindings, ...(parsed.keybindings ?? {}) },
         command_shortcuts: { ...defaults.command_shortcuts, ...(parsed.command_shortcuts ?? {}) },
       };

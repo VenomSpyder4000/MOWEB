@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMessage } from "../src/protocol/parse";
+import { parseCompanionMessage, parseMessage } from "../src/protocol/parse";
 import {
   serializeChat,
   serializeIcon,
@@ -13,9 +13,12 @@ import {
   serializeClear,
   serializeChoice,
   serializeChoiceAnswer,
+  serializeTransform,
   utf8Bytes,
   payloadFits,
 } from "../src/protocol/serialize";
+import { companionChannel } from "../src/core/settings";
+import { identityTransform } from "../src/core/transform";
 import { escapeKivy, unescapeKivy, splitChoiceOptions } from "../src/protocol/escape";
 import { rollDice } from "../src/protocol/dice";
 
@@ -226,6 +229,56 @@ describe("serialization", () => {
 
   it("splits choice options on unescaped semicolons only", () => {
     expect(splitChoiceOptions("A\\;B;C;;D")).toEqual(["A;B", "C", "D"]);
+  });
+});
+
+describe("companion transform protocol", () => {
+  it("round-trips a transform with a # and non-ASCII in the character name", () => {
+    const payload = serializeTransform({ x: -120, y: 40, scale: 0.85, rotation: -5.5 }, "Akiha#灯", true);
+    expect(payload).toBe("xf1#-120#40#0.85#-5.5#1#Akiha#灯");
+    expect(parseCompanionMessage(payload, "Alice")).toEqual({
+      type: "transform",
+      sender: "Alice",
+      x: -120,
+      y: 40,
+      scale: 0.85,
+      rotation: -5.5,
+      live: true,
+      identity: false,
+      character: "Akiha#灯",
+    });
+  });
+
+  it("serializes and parses identity and reset flags", () => {
+    const payload = serializeTransform({ x: 5, y: 6, scale: 2, rotation: 7 }, "RedHerring", false, true);
+    expect(payload).toBe("xf1#0#0#1#0#2#RedHerring");
+    expect(parseCompanionMessage(payload, "Alice")).toMatchObject({ identity: true, live: false });
+    expect(companionChannel("#mysterychannel")).toBe("#mysterychannel-web");
+  });
+
+  it("clamps values on both sides", () => {
+    const payload = serializeTransform(
+      { x: 9999, y: -9999, scale: 99, rotation: 999 },
+      "RedHerring",
+    );
+    expect(payload).toBe("xf1#800#-600#4#180#0#RedHerring");
+    expect(
+      parseCompanionMessage("xf1#9999#-9999#99#999#0#RedHerring", "Alice"),
+    ).toMatchObject({ x: 800, y: -600, scale: 4, rotation: 180 });
+  });
+
+  it("returns null for garbage, wrong versions, non-finite values or missing fields", () => {
+    expect(parseCompanionMessage("hello", "Alice")).toBeNull();
+    expect(parseCompanionMessage("xf2#0#0#1#0#0#RedHerring", "Alice")).toBeNull();
+    expect(parseCompanionMessage("xf1#NaN#0#1#0#0#RedHerring", "Alice")).toBeNull();
+    expect(parseCompanionMessage("xf1#0#0#Infinity#0#0#RedHerring", "Alice")).toBeNull();
+    expect(parseCompanionMessage("xf1#0#0#1#0#0", "Alice")).toBeNull();
+    expect(parseCompanionMessage("xf1#0#0#1#0#0#", "Alice")).toBeNull();
+  });
+
+  it("never feeds companion text into the main-channel OOC parser", () => {
+    expect(parseMessage(serializeTransform(identityTransform(), "RedHerring"), "Alice").type).toBe("ooc");
+    expect(parseCompanionMessage("OOC#hello", "Alice")).toBeNull();
   });
 });
 

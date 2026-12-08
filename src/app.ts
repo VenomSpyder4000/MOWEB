@@ -1,6 +1,6 @@
-import type { MOEvent, ChatEvent, IconEvent, ColorName } from "./protocol/types";
+import type { MOEvent, ChatEvent, IconEvent, ColorName, TransformEvent } from "./protocol/types";
 import { COLOR_IDS, COLOR_NAMES, POSITIONS } from "./protocol/types";
-import { parseMessage } from "./protocol/parse";
+import { parseCompanionMessage, parseMessage } from "./protocol/parse";
 import {
   serializeChatFitted,
   serializeIcon,
@@ -14,6 +14,7 @@ import {
   serializeClear,
   serializeChoice,
   serializeChoiceAnswer,
+  serializeTransform,
   payloadFits,
   trimToBytes,
 } from "./protocol/serialize";
@@ -22,7 +23,14 @@ import { rollDice } from "./protocol/dice";
 import type { CharacterMeta, Manifest, MusicSection, MusicTrack, SpriteRef } from "./core/assets";
 import { AssetManager } from "./core/assets";
 import type { Settings } from "./core/settings";
-import { SettingsStore } from "./core/settings";
+import { SettingsStore, companionChannel, getSpriteTransform } from "./core/settings";
+import {
+  clampTransform,
+  identityTransform,
+  isIdentityTransform,
+  REMOTE_TRANSFORM_LIMITS,
+  type SpriteTransform,
+} from "./core/transform";
 import { AudioManager } from "./core/audio";
 import { IRCClient } from "./net/irc";
 
@@ -97,6 +105,7 @@ export interface SceneSlotModel {
   ref: SpriteRef;
   flip: boolean;
   username: string;
+  transform?: SpriteTransform;
 }
 
 export interface SceneModel {
@@ -187,6 +196,20 @@ export class App {
   connected = false;
   loginCharacter = "RedHerring";
   loginLocation = "Hakuryou";
+  /** Pending transform while the local edit overlay is open (not persisted yet). */
+  editTransform: { character: string; transform: SpriteTransform } | null = null;
+  /** Web-client-only transforms received from other users. Memory only. */
+  remoteTransforms = new Map<string, { character: string; transform: SpriteTransform }>();
+
+  private companionUsers = new Set<string>();
+  private pendingRemoteTransforms = new Map<string, { event: TransformEvent; at: number }>();
+  private companionUnavailable = false;
+  private transformSendTimes: number[] = [];
+  private transformQueue: { payload: string; live: boolean }[] = [];
+  private transformTimer: number | null = null;
+  private companionResendTimer: number | null = null;
+  private remoteRate = new Map<string, { at: number; count: number }>();
+  private remoteRenderScheduled = false;
 
   private charMetas = new Map<string, CharacterMeta>();
   private slots = new Map<string, SlotLists>();
@@ -229,6 +252,14 @@ export class App {
         this.disconnect(reason ? `You were kicked from ${this.irc.channel}: ${reason}` : "You were kicked from the channel."),
       onNick: (oldNick, newNick) => this.onNickChange(oldNick, newNick),
       onNames: (nicks) => this.onNames(nicks),
+      onCompanionMessage: (nick, text) => this.onCompanionMessage(nick, text),
+      onCompanionJoin: (nick) => this.onCompanionJoin(nick),
+      onCompanionPart: (nick) => this.onCompanionLeave(nick),
+      onCompanionQuit: (nick) => this.onCompanionLeave(nick),
+      onCompanionNames: (nicks) => this.onCompanionNames(nicks),
+      onCompanionNick: (oldNick, newNick) => this.onCompanionNickChange(oldNick, newNick),
+      onCompanionReady: () => this.onCompanionReady(),
+      onCompanionRejected: (reason) => this.onCompanionRejected(reason),
       onNickInUse: (nick) => this.hooks.toast(`Username ${nick} is already in use. Pick another name.`, "error"),
       onSelfNick: (nick) => this.onSelfNick(nick),
       onNotice: (text) => {
@@ -240,6 +271,11 @@ export class App {
         this.users.clear();
         this.slots.clear();
         this.queue = [];
+        this.remoteTransforms.clear();
+        this.pendingRemoteTransforms.clear();
+        this.companionUsers.clear();
+        this.editTransform = null;
+        this.clearTransformQueue();
         this.lastNullpost = 0;
         this.hooks.usersChanged();
         this.hooks.disconnected();
@@ -296,11 +332,17 @@ export class App {
 
     this.audio.unlock();
     this.connecting = true;
+    this.companionUnavailable = false;
+    this.companionUsers.clear();
+    this.remoteTransforms.clear();
+    this.pendingRemoteTransforms.clear();
+    this.clearTransformQueue();
     this.hooks.status("connecting", "Connecting to IRC…");
     this.irc.connect({
       url: this.settings.ws_url,
       nick: username,
       channel,
+      companionChannel: companionChannel(channel),
       key: this.settings.password,
       realname: "Mystery Online Web",
     });
@@ -364,6 +406,8 @@ export class App {
     );
     // Announce the current sprite too, so existing users do not show the fallback until we speak.
     this.sendNullpost();
+    // If the companion JOIN raced local initialization, send our framing now.
+    this.publishCurrentTransform();
     void this.rerenderScene();
   }
 
@@ -490,6 +534,7 @@ export class App {
       user.character = meta.name;
       user.currentSprite = meta.sprites.regions[e.sprite] ? e.sprite : "4";
     }
+    if (e.sender !== SELF) this.pruneRemoteTransform(user);
 
     const inMyLocation = !!this.local && e.location === this.local.location;
     if (inMyLocation && !user.muted) {
@@ -550,6 +595,7 @@ export class App {
       user.character = meta.name;
       user.currentSprite = e.sprite;
     }
+    if (e.sender !== SELF) this.pruneRemoteTransform(user);
     user.dance = e.dance;
 
     const inMyLocation = !!this.local && e.location === this.local.location;
@@ -610,6 +656,7 @@ export class App {
       // A character change makes the old character's sprite names invalid.
       user.currentSprite = this.assets.spriteNames(meta)[0] ?? "4";
     }
+    this.pruneRemoteTransform(user);
     this.removeUserFromSlots(user.username);
     this.updateSlotsForUser(user);
     this.maybeAddDLC(e.character, e.link, e.version, exists);
@@ -761,6 +808,7 @@ export class App {
       this.users.set(nick, user);
       if (announce) this.hooks.log({ username: nick, text: "has joined.", system: true });
       this.hooks.usersChanged();
+      this.promotePendingTransform(nick);
     }
     return user;
   }
@@ -782,12 +830,18 @@ export class App {
     this.ensureUser(nick, false);
     if (!known) this.hooks.log({ username: nick, text: "has joined.", system: true });
     this.handshake(nick);
+    // Also cover the case where the companion JOIN races ahead of the main
+    // channel state on the joiner's side.
+    this.scheduleCompanionResend();
     this.hooks.usersChanged();
   }
 
   private onLeave(nick: string): void {
     if (!this.users.has(nick)) return;
     this.users.delete(nick);
+    this.remoteTransforms.delete(nick.toLowerCase());
+    this.pendingRemoteTransforms.delete(nick.toLowerCase());
+    this.companionUsers.delete(nick.toLowerCase());
     this.removeUserFromSlots(nick);
     this.hooks.log({ username: nick, text: "has disconnected.", system: true });
     this.hooks.usersChanged();
@@ -799,6 +853,7 @@ export class App {
     if (oldNick === this.local?.username) {
       this.local.username = newNick;
       this.hooks.localChanged();
+      this.publishCurrentTransform();
     }
     const user = this.users.get(oldNick);
     if (user) {
@@ -823,6 +878,7 @@ export class App {
   private onSelfNick(nick: string): void {
     if (this.local) this.local.username = nick;
     this.hooks.localChanged();
+    this.publishCurrentTransform();
   }
 
   private onNames(nicks: string[]): void {
@@ -831,6 +887,285 @@ export class App {
       this.ensureUser(nick, false);
     }
     this.hooks.usersChanged();
+  }
+
+  // ---------------------------------------------------- web-only transforms
+
+  private canSendCompanion(): boolean {
+    return (
+      this.connected &&
+      this.irc.hasCompanion &&
+      !this.companionUnavailable &&
+      !!this.local?.character
+    );
+  }
+
+  private canShareTransforms(force = false): boolean {
+    return (
+      this.canSendCompanion() &&
+      !this.local?.muted &&
+      (force || this.settings.share_transform)
+    );
+  }
+
+  /** Queue one transform line, coalescing live drag updates and enforcing 10/s. */
+  publishTransform(
+    transform: SpriteTransform,
+    character: string,
+    live = false,
+    identity = false,
+    force = false,
+  ): boolean {
+    if (!this.canShareTransforms(force) || this.local?.character !== character) return false;
+    const payload = serializeTransform(transform, character, live, identity);
+    if (!payloadFits(payload, this.irc.companionChannel)) return false;
+
+    if (live) {
+      const oldestLive = this.transformQueue.findIndex((item) => item.live);
+      if (oldestLive >= 0) this.transformQueue.splice(oldestLive, 1);
+      if (this.transformQueue.length >= 20) this.transformQueue.shift();
+    } else {
+      // Apply/Cancel/Reset supersede any still-pending live frames.
+      this.transformQueue = this.transformQueue.filter((item) => !item.live);
+    }
+    this.transformQueue.push({ payload, live });
+    this.flushTransformQueue();
+    return true;
+  }
+
+  private flushTransformQueue(): void {
+    if (this.transformTimer !== null) return;
+    if (!this.transformQueue.length) return;
+    if (!this.canSendCompanion()) {
+      this.transformQueue = [];
+      return;
+    }
+
+    const now = performance.now();
+    this.transformSendTimes = this.transformSendTimes.filter((at) => now - at < 1000);
+    if (this.transformSendTimes.length >= 10) {
+      const wait = Math.max(10, 1000 - (now - this.transformSendTimes[0]) + 1);
+      this.transformTimer = window.setTimeout(() => {
+        this.transformTimer = null;
+        this.flushTransformQueue();
+      }, wait);
+      return;
+    }
+
+    const item = this.transformQueue.shift()!;
+    this.transformSendTimes.push(now);
+    if (!this.irc.sendCompanion(item.payload)) {
+      this.transformQueue = [];
+      return;
+    }
+    if (this.transformQueue.length) this.flushTransformQueue();
+  }
+
+  private clearTransformQueue(): void {
+    this.transformQueue = [];
+    if (this.transformTimer !== null) {
+      window.clearTimeout(this.transformTimer);
+      this.transformTimer = null;
+    }
+    if (this.companionResendTimer !== null) {
+      window.clearTimeout(this.companionResendTimer);
+      this.companionResendTimer = null;
+    }
+  }
+
+  private publishCurrentTransform(force = false): void {
+    const character = this.local?.character;
+    if (!character) return;
+    const transform = getSpriteTransform(this.settings, character);
+    this.publishTransform(transform, character, false, isIdentityTransform(transform), force);
+  }
+
+  private publishCharacterTransform(character: string): void {
+    const transform = getSpriteTransform(this.settings, character);
+    this.publishTransform(transform, character, false, isIdentityTransform(transform));
+  }
+
+  private onCompanionReady(): void {
+    this.companionUnavailable = false;
+    // Reconnect / first join: tell the companion channel our current framing.
+    this.publishCurrentTransform();
+  }
+
+  private onCompanionRejected(reason: string): void {
+    if (!this.companionUnavailable) {
+      console.debug(`[MOWEB] companion channel unavailable; sprite sharing disabled for this session: ${reason}`);
+    }
+    this.companionUnavailable = true;
+    this.clearTransformQueue();
+  }
+
+  private onCompanionJoin(nick: string): void {
+    if (!nick || nick.toLowerCase() === this.local?.username.toLowerCase()) return;
+    this.companionUsers.add(nick.toLowerCase());
+    const character = this.local?.character;
+    if (!character) return;
+    if (isIdentityTransform(getSpriteTransform(this.settings, character))) return;
+    this.scheduleCompanionResend();
+  }
+
+  private onCompanionNames(nicks: string[]): void {
+    const self = this.local?.username.toLowerCase();
+    this.companionUsers = new Set(
+      nicks.map((nick) => nick.toLowerCase()).filter((nick) => nick && nick !== self),
+    );
+    const character = this.local?.character;
+    if (!character || this.companionUsers.size === 0) return;
+    if (isIdentityTransform(getSpriteTransform(this.settings, character))) return;
+    // Avoid a burst when several clients are already present.
+    this.scheduleCompanionResend();
+  }
+
+  private scheduleCompanionResend(): void {
+    if (this.companionResendTimer !== null || !this.canShareTransforms()) return;
+    const currentCharacter = this.local?.character;
+    if (!currentCharacter || isIdentityTransform(getSpriteTransform(this.settings, currentCharacter))) return;
+    const delay = Math.floor(Math.random() * 501);
+    this.companionResendTimer = window.setTimeout(() => {
+      this.companionResendTimer = null;
+      if (!this.canShareTransforms()) return;
+      const character = this.local?.character;
+      if (!character) return;
+      const transform = getSpriteTransform(this.settings, character);
+      if (isIdentityTransform(transform)) return;
+      this.publishTransform(transform, character, false, false);
+    }, delay);
+  }
+
+  private onCompanionLeave(nick: string): void {
+    const key = nick.toLowerCase();
+    this.companionUsers.delete(key);
+    this.pendingRemoteTransforms.delete(key);
+    if (!this.remoteTransforms.delete(key)) return;
+    if (this.userIsOnStage(nick)) this.scheduleRemoteRender();
+  }
+
+  private onCompanionNickChange(oldNick: string, newNick: string): void {
+    const oldKey = oldNick.toLowerCase();
+    const newKey = newNick.toLowerCase();
+    if (this.companionUsers.delete(oldKey)) this.companionUsers.add(newKey);
+    const transform = this.remoteTransforms.get(oldKey);
+    if (transform) {
+      this.remoteTransforms.delete(oldKey);
+      this.remoteTransforms.set(newKey, transform);
+    }
+    const pending = this.pendingRemoteTransforms.get(oldKey);
+    if (pending) {
+      this.pendingRemoteTransforms.delete(oldKey);
+      this.pendingRemoteTransforms.set(newKey, pending);
+    }
+  }
+
+  private remoteRateAllowed(nick: string): boolean {
+    const key = nick.toLowerCase();
+    const now = Date.now();
+    const window = this.remoteRate.get(key);
+    if (!window || now - window.at >= 1000) {
+      this.remoteRate.set(key, { at: now, count: 1 });
+      return true;
+    }
+    if (window.count >= 20) return false;
+    window.count++;
+    return true;
+  }
+
+  private onCompanionMessage(nick: string, text: string): void {
+    const self = this.local?.username ?? this.irc.nick;
+    if (!self || nick.toLowerCase() === self.toLowerCase()) return;
+    if (!this.settings.show_remote_transforms) return;
+
+    const event: TransformEvent | null = parseCompanionMessage(text, nick);
+    if (!event) return;
+    if (!this.remoteRateAllowed(nick)) return;
+
+    const key = nick.toLowerCase();
+    const user = this.users.get(nick);
+    if (!user) {
+      // A companion JOIN can arrive just before the main-channel NAMES/state
+      // for the same user. Buffer briefly and promote once the user exists.
+      if (event.identity) this.pendingRemoteTransforms.delete(key);
+      else {
+        if (this.pendingRemoteTransforms.size > 100) this.pendingRemoteTransforms.clear();
+        this.pendingRemoteTransforms.set(key, { event, at: Date.now() });
+      }
+      return;
+    }
+    if (user.muted) return;
+    this.acceptRemoteTransform(nick, event);
+  }
+
+  private acceptRemoteTransform(nick: string, event: TransformEvent): void {
+    const key = nick.toLowerCase();
+    if (event.identity) {
+      this.remoteTransforms.delete(key);
+      if (this.userIsOnStage(nick)) this.scheduleRemoteRender();
+      return;
+    }
+    // Keep the transform even if the main character announcement has not
+    // arrived yet. It is only applied once user.character matches.
+    this.remoteTransforms.set(key, {
+      character: event.character,
+      transform: clampTransform(event, REMOTE_TRANSFORM_LIMITS),
+    });
+    if (this.userIsOnStage(nick)) this.scheduleRemoteRender();
+  }
+
+  private promotePendingTransform(nick: string): void {
+    const key = nick.toLowerCase();
+    const pending = this.pendingRemoteTransforms.get(key);
+    if (!pending) return;
+    this.pendingRemoteTransforms.delete(key);
+    if (Date.now() - pending.at > 10_000) return;
+    if (this.users.get(nick)?.muted) return;
+    this.acceptRemoteTransform(nick, pending.event);
+  }
+
+  private userIsOnStage(nick: string): boolean {
+    const user = this.users.get(nick);
+    return Boolean(
+      user &&
+        this.scene &&
+        !user.muted &&
+        user.location === this.scene.location &&
+        user.sublocation === this.scene.sublocation,
+    );
+  }
+
+  private scheduleRemoteRender(): void {
+    if (this.remoteRenderScheduled) return;
+    this.remoteRenderScheduled = true;
+    const run = () => {
+      this.remoteRenderScheduled = false;
+      void this.rerenderScene();
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else run();
+  }
+
+  private pruneRemoteTransform(user: UserState): void {
+    const remote = this.remoteTransforms.get(user.username.toLowerCase());
+    if (remote && (!user.character || remote.character.toLowerCase() !== user.character.toLowerCase())) {
+      this.remoteTransforms.delete(user.username.toLowerCase());
+    }
+  }
+
+  private transformForUser(user: UserState): SpriteTransform | undefined {
+    if (user.username === this.local?.username) {
+      if (this.editTransform && this.editTransform.character === user.character) {
+        return isIdentityTransform(this.editTransform.transform) ? undefined : this.editTransform.transform;
+      }
+      const saved = getSpriteTransform(this.settings, user.character);
+      return isIdentityTransform(saved) ? undefined : saved;
+    }
+    if (!this.settings.show_remote_transforms || !user.character) return undefined;
+    const remote = this.remoteTransforms.get(user.username.toLowerCase());
+    if (!remote || remote.character.toLowerCase() !== user.character.toLowerCase()) return undefined;
+    const clamped = clampTransform(remote.transform, REMOTE_TRANSFORM_LIMITS);
+    return isIdentityTransform(clamped) ? undefined : clamped;
   }
 
   // ---------------------------------------------------------------- slots
@@ -883,7 +1218,7 @@ export class App {
     }
   }
 
-  private async rerenderScene(): Promise<void> {
+  async rerenderScene(): Promise<void> {
     if (!this.scene) return;
     const token = ++this.renderToken;
     const { location, sublocation } = this.scene;
@@ -898,7 +1233,12 @@ export class App {
           continue;
         }
         const ref = await this.assets.resolveSprite(user.character ?? "RedHerring", user.currentSprite, this.settings);
-        return { ref, flip: user.spriteOption === 0, username: user.username };
+        return {
+          ref,
+          flip: user.spriteOption === 0,
+          username: user.username,
+          transform: this.transformForUser(user),
+        };
       }
       return null;
     };
@@ -1147,6 +1487,7 @@ export class App {
     this.placeUser(this.local);
     this.settingsStore.set("last_character", meta.name);
     this.broadcast(serializeCharacter(meta.name, meta.link, meta.version));
+    this.publishCharacterTransform(meta.name);
     this.hooks.localChanged();
     this.hooks.iconsChanged();
     await this.rerenderScene();
@@ -1503,8 +1844,10 @@ export class App {
     const user = this.users.get(nick);
     if (!user) return;
     user.muted = muted;
-    if (muted) this.removeUserFromSlots(nick);
-    else this.updateSlotsForUser(user);
+    if (muted) {
+      this.remoteTransforms.delete(nick.toLowerCase());
+      this.removeUserFromSlots(nick);
+    } else this.updateSlotsForUser(user);
     this.hooks.usersChanged();
     void this.rerenderScene();
   }
@@ -1542,6 +1885,61 @@ export class App {
     this.settingsStore.set(key, value);
   }
 
+  beginEditTransform(character: string, transform: SpriteTransform): void {
+    this.editTransform = { character, transform: clampTransform(transform) };
+  }
+
+  setLiveTransform(character: string, transform: SpriteTransform): void {
+    this.editTransform = { character, transform: clampTransform(transform) };
+  }
+
+  clearEditTransform(): void {
+    this.editTransform = null;
+  }
+
+  saveSpriteTransform(character: string, transform: SpriteTransform): void {
+    const clamped = clampTransform(transform);
+    const next = { ...this.settings.sprite_transforms };
+    if (isIdentityTransform(clamped)) delete next[character];
+    else next[character] = clamped;
+    this.editTransform = null;
+    this.updateSetting("sprite_transforms", next);
+    this.publishTransform(clamped, character, false, isIdentityTransform(clamped));
+    void this.rerenderScene();
+  }
+
+  resetSpriteTransform(character: string, stayEditing = false): void {
+    const next = { ...this.settings.sprite_transforms };
+    delete next[character];
+    this.updateSetting("sprite_transforms", next);
+    if (stayEditing) {
+      this.editTransform = { character, transform: identityTransform() };
+      this.publishTransform(identityTransform(), character, true, true);
+    } else {
+      this.editTransform = null;
+      this.publishTransform(identityTransform(), character, false, true);
+    }
+    void this.rerenderScene();
+  }
+
+  setShareTransform(on: boolean): void {
+    if (!on) {
+      this.clearTransformQueue();
+      const character = this.local?.character;
+      if (character) this.publishTransform(identityTransform(), character, false, true, true);
+    }
+    this.updateSetting("share_transform", on);
+    if (on) this.publishCurrentTransform();
+  }
+
+  setShowRemoteTransforms(on: boolean): void {
+    this.updateSetting("show_remote_transforms", on);
+    if (!on) {
+      this.remoteTransforms.clear();
+      void this.rerenderScene();
+    }
+  }
+
   clearTextbox(): void {
     this.hooks.clearTextbox();
   }
@@ -1557,6 +1955,11 @@ export class App {
     this.activeChoice = null;
     this.local = null;
     this.scene = null;
+    this.editTransform = null;
+    this.remoteTransforms.clear();
+    this.pendingRemoteTransforms.clear();
+    this.companionUsers.clear();
+    this.clearTransformQueue();
     this.lastNullpost = 0;
     this.hooks.usersChanged();
     this.hooks.loggedOut(message);

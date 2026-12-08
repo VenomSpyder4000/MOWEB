@@ -95,12 +95,25 @@ falls back to a plain WebSocket).
 | Change sprite without speaking | Pick an icon, then press Enter on an empty input |
 | Pick character | Context menu (right-click) or the login screen, or Alt+P |
 | Inventory / refresh | Alt+I / Alt+R (browsers reserve Ctrl+P, Ctrl+R) |
+| Edit your framing | Settings → Display → **Edit my character position…** |
 | OOC chat | Right panel, OOC tab. Start with `;` for location-only chat |
 | Greentext | Start a message with `>` |
 
 Slash commands: `/roll 2d6+3`, `/roll 4dF`, `/clear`, `/color red 'text'`, `/refresh`,
 `/choice @user "Question?" "Yes;No"`, `/move <Location>`, `/subloc <name>`,
 `/random char|subloc|music`, `/help`.
+
+### Character framing
+
+Edit mode lets you drag your own sprite, resize it from a corner, and rotate it from
+the top handle. Mouse, pen and touch all work; the keyboard also supports arrows,
+`+`/`-`, `[`/`]`, Enter to apply and Esc to cancel. Framing is saved per character in
+localStorage and applies to every sprite of that character.
+
+The setting is shared with other MOWEB users through `<channel>-web` (for example
+`#mysterychannel-web`), a companion IRC channel that desktop MO and older web builds
+never join. They keep seeing the normal placement and no extra chat text. The two
+Display checkboxes control sharing your framing and showing other players' framing.
 
 ## Other scripts
 
@@ -111,7 +124,6 @@ npm run test:e2e    # full Playwright suite (starts dev:local automatically)
 npm run build       # typecheck then app build; character packs stay in public/assets
 npm run preview     # serve dist/ plus the shared character folder
 npm run serve       # same server, for static hosting (--host/--port supported)
-npm run assets -- --source <path>   # regenerate public/assets from a MysteryOnline checkout
 ```
 
 The end-to-end test needs Playwright's Chromium build once:
@@ -123,9 +135,11 @@ npx playwright install chromium
 ## Assets
 
 The client loads characters, locations, sounds, music metadata and images from
-`public/assets/`, described by `public/assets/manifest.json`. The repo ships characters
-**RedHerring** and **Narrator**, the **Hakuryou** location, the general sounds, and the
-original MO `musiclist.txt` plus its generated `musiclist.json` browser index.
+`public/assets/`. The dev and preview servers scan that folder and generate
+`manifest.json` plus character metadata on demand; `public/assets/manifest.json` is kept
+as a static fallback for plain static hosting. The repo ships characters **RedHerring**
+and **Narrator**, the **Hakuryou** location, the general sounds, and the original MO
+`musiclist.txt`.
 
 Only those two characters are redistributed in this repository. Additional character
 folders are ignored by git; keep them local or host them separately, and do not commit
@@ -137,26 +151,29 @@ metadata for the fallback characters. Character metadata and atlas sheets are re
 when a character is selected, and only the sheet needed for the current sprite or icon
 page is fetched.
 
-To add more content, drop community characters/locations into a MysteryOnline-style
-folder and run:
+To add more content, copy character and location folders directly into
+`public/assets/characters/` and `public/assets/locations/`. Character folders need a
+`settings.ini` plus their atlases (or an existing `character.json`); location folders
+need image files. The dev and preview servers pick them up without an asset-build step:
+use `/refresh` in the client (Alt+R by default) or reload the page. A plain static host
+can only see the manifest written at build time; the live scanner needs `npm run dev`,
+`npm run preview`, or `npm run serve`.
 
-```bash
-npm run assets -- --source ../path-to-your-MysteryOnline-folder
-```
+Only use art you are allowed to redistribute: the upstream code is GPL-3.0 but the
+community art belongs to its creators.
 
-(`--source` defaults to `../mo-ref` or the `MO_ASSETS` environment variable; `--out`
-defaults to `public/assets`.) Only use art you are allowed to redistribute: the
-upstream code is GPL-3.0 but the community art belongs to its creators.
-
-The public repository only ships Narrator and RedHerring. Locally generated packs can
-stay in `public/assets/characters/`; that folder is ignored by git except those two, so
-local art cannot be committed by accident. The default build leaves those packs in
-place, and `npm run preview` / `npm run serve` serve them from the same folder. You can
-also generate them elsewhere and use the asset-base setting below.
+The public repository only ships Narrator and RedHerring. Locally added packs can stay
+in `public/assets/characters/`; that folder is ignored by git except those two, so local
+art cannot be committed by accident. Add or remove folders while `npm run dev` or
+`npm run preview` is running, then use `/refresh` (Alt+R) or reload. The build leaves
+those packs in place, and the preview server serves them from the same folder. You can
+also host them elsewhere and use the asset-base setting below.
 
 ### One character folder for dev and static hosting
 
-`public/assets/` is the single asset source. `npm run dev` serves it directly.
+`public/assets/` is the single asset source. `npm run dev` serves it directly and scans
+the folders on disk to generate the manifest and character metadata, so new characters
+and locations appear after `/refresh` (Alt+R) without restarting the server.
 `npm run build` builds the app into `dist/` and copies the small non-character assets
 (manifest, locations, sounds, music lists), but never copies
 `public/assets/characters/`. This keeps `dist/` small even when the local character
@@ -210,7 +227,7 @@ src/core/       assets (manifest, atlases), audio (Web Audio), settings (localSt
 src/app.ts      application state, message queue, commands, inventory, PMs, choices
 src/ui.ts       all DOM/UI: login, stage, panels, modals
 src/styles.css  styling
-scripts/        build-assets, dev-irc, gateway, dev-stack, serve
+scripts/        asset-index, dev-irc, gateway, dev-stack, serve
 tests/          Vitest unit tests + e2e/ Playwright suite
 public/assets/  characters (shared by dev and preview), locations, sounds, manifest.json
 dist/           generated app; character packs are not copied here by default
@@ -220,8 +237,9 @@ dist/           generated app; character packs are not copied here by default
 
 - **"Not connected to IRC" or stuck on connecting:** the gateway isn't running or the
   WebSocket URL in **Choose server** is wrong. `npm run dev:local` starts it for you.
-- **Fatal error "Build the asset folder first":** `public/assets/manifest.json` is
-  missing or stale. Run `npm run assets -- --source <MysteryOnline checkout>`.
+- **Fatal error about assets:** make sure the dev/preview asset server is running
+  (`npm run dev` or `npm run preview`) and character/location folders are under
+  `public/assets/`. The manifest is generated from those folders.
 - **Port already in use:** something else holds 5173, 6667 or 8090. Stop it, or run the
   pieces separately with different ports (`PORT`, `GATEWAY_PORT`).
 - **No sound:** browsers block audio until you interact with the page. Logging in counts;

@@ -524,10 +524,118 @@ h4 {
   position: absolute;
   bottom: 0;
   transform: translateX(-50%);
+  transform-origin: 50% 100%;
   background-repeat: no-repeat;
   image-rendering: auto;
   user-select: none;
   pointer-events: none;
+}
+
+/* Edit mode overlay: above sprites/CG, below the textbox. */
+.edit-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* During editing, let pointer events reach the lower handles through the
+   display-only textbox; the textbox itself remains above the overlay. */
+.stage.edit-active .textbox {
+  pointer-events: none;
+}
+
+.edit-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed rgba(158, 193, 255, 0.95);
+  transform-origin: 50% 100%;
+  background: rgba(90, 130, 220, 0.08);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.edit-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid #cfe0ff;
+  border-radius: 50%;
+  background: #4359ae;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.edit-handle.nw {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+
+.edit-handle.ne {
+  right: 0;
+  top: 0;
+  cursor: nesw-resize;
+}
+
+.edit-handle.sw {
+  left: 0;
+  bottom: 0;
+  cursor: nesw-resize;
+}
+
+.edit-handle.se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+
+.edit-rotate {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #cfe0ff;
+  border-radius: 50%;
+  background: #7c9cff;
+  transform: translateX(-50%);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.edit-toolbar {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(15, 15, 24, 0.92);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.edit-toolbar button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.edit-readout {
+  min-width: 120px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .stage-cg {
@@ -861,6 +969,20 @@ select option.fav {
 .slider-row input[type="range"] {
   width: 100%;
   accent-color: var(--accent);
+}
+
+.asset-refresh {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.asset-refresh .hint {
+  margin: 0;
 }
 
 /* music list */
@@ -1378,6 +1500,18 @@ select option.fav {
   max-height: 55vh;
   overflow: auto;
   padding-right: 4px;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .multi-list {

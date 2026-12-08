@@ -1,4 +1,5 @@
-import type { MOEvent } from "./types";
+import type { MOEvent, TransformEvent } from "./types";
+import { clampTransform } from "../core/transform";
 import { splitChoiceOptions, unescapeKivy, stripLineBreaks } from "./escape";
 
 /**
@@ -156,6 +157,39 @@ export function parseMessage(raw: string, sender: string): MOEvent {
   }
 
   return { type: "ooc", sender, content: stripLineBreaks(raw) };
+}
+
+/**
+ * Parse a companion-channel transform line. Unlike parseMessage this never
+ * falls back to OOC: the companion channel must not leak raw text into chat.
+ */
+export function parseCompanionMessage(raw: string, sender: string): TransformEvent | null {
+  if (!raw.startsWith("xf")) return null;
+  // xf1#x#y#scale#rotation#flags#character — character is last and may contain #.
+  const parts = splitMax(raw, "#", 7);
+  if (parts.length !== 7 || parts[0] !== "xf1") return null;
+  const [version, xRaw, yRaw, scaleRaw, rotationRaw, flagsRaw, character] = parts;
+  if (version !== "xf1" || !character) return null;
+
+  const x = Number(xRaw);
+  const y = Number(yRaw);
+  const scale = Number(scaleRaw);
+  const rotation = Number(rotationRaw);
+  const flags = Number(flagsRaw);
+  if (![x, y, scale, rotation, flags].every(Number.isFinite)) return null;
+  const normalizedFlags = Math.max(0, Math.trunc(flags));
+  const transform = clampTransform({ x: Math.round(x), y: Math.round(y), scale, rotation });
+  return {
+    type: "transform",
+    sender,
+    x: transform.x,
+    y: transform.y,
+    scale: transform.scale,
+    rotation: transform.rotation,
+    live: (normalizedFlags & 1) !== 0,
+    identity: (normalizedFlags & 2) !== 0,
+    character,
+  };
 }
 
 function countHashes(text: string): number {

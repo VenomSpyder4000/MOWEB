@@ -13,7 +13,7 @@ async function boot(): Promise<void> {
     console.error(err);
     ui.fatal(
       `${err instanceof Error ? err.message : String(err)}\n\n` +
-        "Build the asset folder first: npm run assets -- --source <path to a MysteryOnline checkout>",
+        "Add character and location folders under public/assets/ and make sure the asset server is running (npm run dev or npm run preview).",
     );
   }
   // Handy for debugging from the console; no application logic depends on it.
