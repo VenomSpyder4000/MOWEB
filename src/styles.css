@@ -415,12 +415,26 @@ h4 {
   flex: 0 0 auto;
 }
 
+.log-tabs {
+  padding: 4px 4px 0;
+  background: #15151d;
+  border-bottom: 1px solid var(--border);
+}
+
 .log {
   flex: 1;
   overflow-y: auto;
   padding: 6px 8px;
   font-size: 12px;
   line-height: 1.45;
+}
+
+#truths-log:empty::before {
+  content: "Red, blue, gold and purple messages will appear here.";
+  display: block;
+  padding: 6px 2px;
+  color: var(--muted);
+  font-style: italic;
 }
 
 .log-line {
@@ -1175,6 +1189,12 @@ select option.fav {
   box-shadow: 0 0 8px rgba(124, 156, 255, 0.5);
 }
 
+.join-btn {
+  background: #222a40;
+  border-color: #4d5c8f;
+  color: #dbe4ff;
+}
+
 .music-controls {
   display: flex;
   gap: 6px;
@@ -1656,14 +1676,112 @@ select option.fav {
   background: #2c3554;
 }
 
-.location-list {
+.location-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 4px;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 360px;
 }
 
-.location-list button {
+.location-picker-locations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 12px;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  max-height: 58vh;
+}
+
+.location-choice {
   text-align: left;
+}
+
+.location-choice.active {
+  background: #2c3554;
+  border-color: var(--accent);
+  color: #dbe4ff;
+}
+
+.location-picker-sublocations {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sublocation-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sublocation-heading h3 {
+  margin: 0;
+}
+
+.sublocation-location {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.location-picker-sublocations .hint {
+  margin: 0;
+}
+
+.sublocation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-auto-rows: max-content;
+  align-items: start;
+  gap: 10px;
+  align-content: start;
+  overflow-y: auto;
+  max-height: 52vh;
+  padding: 2px;
+}
+
+.sublocation-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  background: #20202b;
+}
+
+.sublocation-card:hover {
+  border-color: #5a6a9f;
+}
+
+.sublocation-card.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.sublocation-thumb {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 128px;
+  object-fit: cover;
+  background: #101017;
+}
+
+.sublocation-name {
+  padding: 6px 8px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sublocation-card.active .sublocation-name {
+  color: #dbe4ff;
 }
 
 /* toast + banner */
@@ -1799,6 +1917,24 @@ select option.fav {
   }
   .item-content {
     grid-template-columns: 1fr;
+  }
+  .location-picker {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .location-picker-locations {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: none;
+    padding: 0 0 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .location-choice {
+    flex: 0 0 auto;
+  }
+  .sublocation-grid {
+    max-height: 42vh;
   }
 }
 

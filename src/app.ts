@@ -1456,10 +1456,14 @@ export class App {
     this.sendNullpost(true, true);
   }
 
-  async moveTo(location: string): Promise<void> {
+  async moveTo(location: string, sublocation?: string): Promise<void> {
     if (!this.local || !this.assets.hasLocation(location)) return;
     this.local.location = location;
-    const sub = this.assets.firstSublocation(location, this.settings.last_sublocation);
+    const loc = this.assets.location(location);
+    const sub =
+      sublocation && loc?.subs.includes(sublocation)
+        ? sublocation
+        : this.assets.firstSublocation(location, this.settings.last_sublocation);
     this.local.chosenSublocation = sub;
     this.local.sublocation = sub;
     this.removeUserFromSlots(this.local.username);
@@ -1855,8 +1859,12 @@ export class App {
   async warpTo(nick: string): Promise<void> {
     const user = this.users.get(nick);
     if (!user?.location || !this.assets.hasLocation(user.location)) return;
-    await this.moveTo(user.location);
-    if (user.sublocation && user.sublocation !== "Missingno") this.setSublocation(user.sublocation);
+    const sub = user.sublocation && user.sublocation !== "Missingno" ? user.sublocation : undefined;
+    if (this.local?.location === user.location) {
+      if (sub) this.setSublocation(sub);
+      return;
+    }
+    await this.moveTo(user.location, sub);
   }
 
   private checkMention(content: string, sender: string): void {

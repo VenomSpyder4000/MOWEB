@@ -18,6 +18,10 @@ import { EditModeController, type EditSlot } from "./editmode";
 
 type LeftTab = "preview" | "other" | "music";
 type RightTab = "ooc" | "online" | "volume" | "music";
+type LogTab = "log" | "truths";
+
+/** Protocol color IDs archived in the Truths log: red, blue, golden, purple. */
+const TRUTH_COLOR_IDS = new Set([1, 2, 3, 6]);
 
 /** How many recent IC messages the NVL panel keeps on screen. */
 const NVL_MAX_MESSAGES = 8;
@@ -74,6 +78,7 @@ export class UI implements UIHooks {
   private oocEntries: OOCEntry[] = [];
   private leftTab: LeftTab = "preview";
   private rightTab: RightTab = "ooc";
+  private logTab: LogTab = "log";
   private iconsPage = 0;
   private iconsCharacter = "";
   private iconNames: string[] = [];
@@ -225,8 +230,12 @@ export class UI implements UIHooks {
 
           <aside class="col right-col">
             <div class="log-panel">
-              <div class="panel-title">Log</div>
+              <nav class="tabs log-tabs" id="log-tabs" role="tablist" aria-label="Chat log">
+                <button type="button" role="tab" data-log-tab="log" aria-controls="main-log" aria-selected="true" class="active">Log</button>
+                <button type="button" role="tab" data-log-tab="truths" aria-controls="truths-log" aria-selected="false">Truths</button>
+              </nav>
               <div class="log" id="main-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Chat log"></div>
+              <div class="log" id="truths-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Truths chat log" hidden></div>
             </div>
             <nav class="tabs" id="right-tabs">
               <button data-tab="ooc" class="active">OOC</button>
@@ -273,6 +282,7 @@ export class UI implements UIHooks {
     this.applyTextboxMode();
     this.setLeftTab(this.leftTab);
     this.setRightTab(this.rightTab);
+    this.setLogTab(this.logTab);
     this.renderLeftPanel();
     this.renderRightPanel();
   }
@@ -317,6 +327,10 @@ export class UI implements UIHooks {
     $("right-tabs").addEventListener("click", (e) => {
       const btn = (e.target as HTMLElement).closest("button[data-tab]") as HTMLButtonElement | null;
       if (btn) this.setRightTab(btn.dataset.tab as RightTab);
+    });
+    $("log-tabs").addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest("button[data-log-tab]") as HTMLButtonElement | null;
+      if (btn) this.setLogTab(btn.dataset.logTab as LogTab);
     });
 
     $("send-btn").addEventListener("click", () => this.sendInput());
@@ -437,9 +451,14 @@ export class UI implements UIHooks {
   log(entry: LogEntry): void {
     this.logEntries.push(entry);
     if (this.logEntries.length > 1000) this.logEntries.splice(0, this.logEntries.length - 1000);
-    const line = this.buildLogLine(entry);
-    const log = $("main-log");
-    log.appendChild(line);
+    this.appendLogLine($("main-log"), entry);
+    if (entry.colorId !== undefined && TRUTH_COLOR_IDS.has(entry.colorId)) {
+      this.appendLogLine($("truths-log"), entry);
+    }
+  }
+
+  private appendLogLine(log: HTMLElement, entry: LogEntry): void {
+    log.appendChild(this.buildLogLine(entry));
     while (log.childElementCount > 500) log.removeChild(log.firstElementChild!);
     if (this.app.settings.log_scrolling) log.scrollTop = log.scrollHeight;
   }
@@ -837,6 +856,9 @@ export class UI implements UIHooks {
     this.logEntries = [];
     this.nvlHistoryStart = 0;
     $("main-log").replaceChildren();
+    $("truths-log").replaceChildren();
+    this.logTab = "log";
+    this.setLogTab("log");
     this.oocEntries = [];
     const oocLog = document.getElementById("ooc-log");
     if (oocLog) oocLog.replaceChildren();
@@ -1083,6 +1105,21 @@ export class UI implements UIHooks {
     const oocTab = $("right-tabs").querySelector('button[data-tab="ooc"]');
     if (tab === "ooc") oocTab?.classList.remove("notify");
     this.renderRightPanel();
+  }
+
+  private setLogTab(tab: LogTab): void {
+    this.logTab = tab;
+    for (const b of $("log-tabs").querySelectorAll<HTMLButtonElement>("button[data-log-tab]")) {
+      const active = b.dataset.logTab === tab;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    }
+    const mainLog = $("main-log");
+    const truthsLog = $("truths-log");
+    mainLog.hidden = tab !== "log";
+    truthsLog.hidden = tab !== "truths";
+    const log = tab === "truths" ? truthsLog : mainLog;
+    if (this.app.settings.log_scrolling) log.scrollTop = log.scrollHeight;
   }
 
   private renderLeftPanel(): void {
@@ -1558,13 +1595,17 @@ export class UI implements UIHooks {
       label.textContent = `${user.username}: ${charName}${sub}`;
       label.title = "Show character, location and warp";
       label.addEventListener("click", () => this.openUserPopup(user));
-      const pm = make("button", "small-btn", "PM");
+      const join = make("button", "small-btn join-btn", "Join");
+      join.title = `Join ${user.username} in ${user.location}${sub}`;
+      join.disabled = !user.location || !this.app.assets.hasLocation(user.location);
+      join.addEventListener("click", () => void this.app.warpTo(user.username));
+      const pm = make("button", "small-btn pm-btn", "PM");
       if (this.unreadPM.has(user.username)) pm.classList.add("unread");
       pm.addEventListener("click", () => this.openPM(user.username));
       const mute = make("button", "small-btn", user.muted ? "Unmute" : "Mute");
       if (user.muted) mute.classList.add("active");
       mute.addEventListener("click", () => this.app.setMuted(user.username, !user.muted));
-      row.append(label, pm, mute);
+      row.append(label, join, pm, mute);
       list.appendChild(row);
     }
     panel.appendChild(list);
@@ -1978,17 +2019,88 @@ export class UI implements UIHooks {
   }
 
   private openLocationPicker(): void {
-    const body = make("div", "location-list");
-    for (const name of this.app.assets.locationNames()) {
-      const btn = make("button", "", name);
-      if (name === this.app.local?.location) btn.classList.add("active");
-      btn.addEventListener("click", () => {
-        void this.app.moveTo(name);
-        handle.close();
+    const body = make("div", "location-picker");
+    const locationPane = make("div", "location-picker-locations");
+    const sublocationPane = make("div", "location-picker-sublocations");
+    body.append(locationPane, sublocationPane);
+
+    const names = this.app.assets.locationNames();
+    const current = this.app.local?.location ?? this.app.loginLocation;
+    const initial = names.includes(current) ? current : (names[0] ?? "");
+    let handle: ModalHandle | null = null;
+    const locationButtons: HTMLButtonElement[] = [];
+
+    const selectLocation = (name: string) => {
+      for (const btn of locationButtons) {
+        const active = btn.dataset.location === name;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      }
+      this.renderSublocations(sublocationPane, name, (sub) => {
+        if (this.app.local?.location === name) {
+          if (sub) this.app.setSublocation(sub);
+        } else {
+          void this.app.moveTo(name, sub ?? undefined);
+        }
+        handle?.close();
       });
-      body.appendChild(btn);
+    };
+
+    for (const name of names) {
+      const btn = make("button", "location-choice", name);
+      btn.type = "button";
+      btn.dataset.location = name;
+      btn.addEventListener("click", () => selectLocation(name));
+      locationButtons.push(btn);
+      locationPane.appendChild(btn);
     }
-    const handle = this.openModal("Move to location", body, { wide: true });
+
+    selectLocation(initial);
+    handle = this.openModal("Move to location", body, {
+      wide: true,
+      subtitle: "Choose a location, then pick a sublocation to move there.",
+    });
+  }
+
+  private renderSublocations(
+    host: HTMLElement,
+    location: string,
+    onPick: (sub: string | null) => void,
+  ): void {
+    clearNode(host);
+    const heading = make("div", "sublocation-heading");
+    heading.append(make("h3", "", "Sublocations"), make("span", "sublocation-location", location));
+    host.appendChild(heading);
+
+    const subs = this.app.assets.location(location)?.subs ?? [];
+    if (!subs.length) {
+      host.appendChild(make("p", "hint", "No sublocations are available here."));
+      const move = make("button", "primary", `Move to ${location}`);
+      move.addEventListener("click", () => onPick(null));
+      host.appendChild(move);
+      return;
+    }
+
+    host.appendChild(make("p", "hint", "Choose a thumbnail to see the scene and move there."));
+    const grid = make("div", "sublocation-grid");
+    for (const sub of subs) {
+      const card = make("button", "sublocation-card");
+      card.type = "button";
+      card.title = `${sub} · ${location}`;
+      const thumb = make("img", "sublocation-thumb") as HTMLImageElement;
+      thumb.src = this.app.assets.sublocationFile(location, sub);
+      thumb.alt = "";
+      thumb.loading = "lazy";
+      thumb.decoding = "async";
+      card.append(thumb, make("span", "sublocation-name", sub));
+      if (this.app.local?.location === location && this.app.local.chosenSublocation === sub) {
+        card.classList.add("active");
+        card.setAttribute("aria-current", "true");
+      }
+      card.addEventListener("click", () => onPick(sub));
+      grid.appendChild(card);
+    }
+    host.appendChild(grid);
   }
 
   private openUserPopup(user: UserState): void {
@@ -2495,7 +2607,7 @@ export class UI implements UIHooks {
       const rows = $("right-panel").querySelectorAll(".online-row");
       rows.forEach((row) => {
         const name = row.querySelector(".online-name")?.textContent?.split(":")[0] ?? "";
-        row.querySelector(".small-btn")?.classList.toggle("unread", this.unreadPM.has(name));
+        row.querySelector(".pm-btn")?.classList.toggle("unread", this.unreadPM.has(name));
       });
     }
   }

@@ -83,3 +83,105 @@ test("/subloc updates the preview and /move resets it before the next chat", asy
   expect(errors, errors.join("\n")).toEqual([]);
   expect(failed, failed.join("\n")).toEqual([]);
 });
+
+test("the online tab can join another user's sublocation", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const aliceNick = uniqueName("Alice");
+  const bobNick = uniqueName("Bob");
+  const alice = await makeClient(browser, "Alice", aliceNick, errors, failed);
+  const bob = await makeClient(browser, "Bob", bobNick, errors, failed);
+  await waitForPeers(alice, aliceNick, bob, bobNick);
+
+  await say(alice, "/subloc Bus1");
+  await expect
+    .poll(() => alice.evaluate(() => (window as any).mo.app.local?.chosenSublocation))
+    .toBe("Bus1");
+  await say(alice, "Alice is on the bus");
+  await expect(bob.locator("#text-content")).toContainText("Alice is on the bus");
+  await waitIdle(bob);
+  await expect
+    .poll(() => bob.evaluate((nick) => (window as any).mo.app.users.get(nick)?.sublocation, aliceNick))
+    .toBe("Bus1");
+
+  await say(bob, "/subloc Aqua1");
+  await expect
+    .poll(() => bob.evaluate(() => (window as any).mo.app.local?.chosenSublocation))
+    .toBe("Aqua1");
+
+  await bob.locator('#right-tabs button[data-tab="online"]').click();
+  const aliceRow = bob.locator(".online-row", { hasText: aliceNick });
+  await expect(aliceRow).toContainText("Bus1");
+  const join = aliceRow.getByRole("button", { name: "Join", exact: true });
+  await expect(join).toBeVisible();
+  await expect(join).toHaveAttribute("title", /Bus1/);
+  await join.click();
+
+  await expect
+    .poll(() => bob.evaluate(() => (window as any).mo.app.local?.chosenSublocation))
+    .toBe("Bus1");
+  await expect(bob.locator(".preview-bg")).toHaveAttribute("src", /locations\/Hakuryou\/Bus1\.jpg/);
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
+
+test("the location menu shows sublocation thumbnails and moves to the chosen scene", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const aliceNick = uniqueName("Alice");
+  const alice = await makeClient(browser, "Alice", aliceNick, errors, failed);
+
+  await alice.evaluate(() => {
+    const locations = (window as any).mo.app.assets.manifest.locations;
+    locations.TestArea = {
+      subs: ["TestA", "TestB"],
+      files: {
+        TestA: "locations/Hakuryou/Aqua1.jpg",
+        TestB: "locations/Hakuryou/Aqua2.jpg",
+      },
+      foreground: {},
+    };
+  });
+
+  const modal = alice.locator("#modal-root .modal");
+  const openLocationMenu = async () => {
+    await alice.locator("#menu-btn-2").click();
+    await alice.locator(".context-menu button", { hasText: "Location" }).click();
+    await expect(modal).toBeVisible();
+  };
+
+  await openLocationMenu();
+  await expect(modal.locator("h2")).toHaveText("Move to location");
+  const testLocation = modal.locator(".location-choice", { hasText: "TestArea" });
+  await expect(testLocation).toHaveCount(1);
+  await testLocation.click();
+
+  const cards = modal.locator(".sublocation-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText("TestA");
+  await expect(cards.nth(1)).toContainText("TestB");
+  await expect(cards.nth(0).locator("img")).toHaveAttribute("src", /locations\/Hakuryou\/Aqua1\.jpg/);
+  await expect(cards.nth(1).locator("img")).toHaveAttribute("src", /locations\/Hakuryou\/Aqua2\.jpg/);
+  await expect
+    .poll(() => cards.nth(1).locator("img").evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+
+  await cards.nth(1).click();
+  await expect(modal).toBeHidden();
+  await expect
+    .poll(() => alice.evaluate(() => (window as any).mo.app.local?.location))
+    .toBe("TestArea");
+  await expect
+    .poll(() => alice.evaluate(() => (window as any).mo.app.local?.chosenSublocation))
+    .toBe("TestB");
+  await expect(alice.locator(".preview-bg")).toHaveAttribute("src", /locations\/Hakuryou\/Aqua2\.jpg/);
+  await expect(alice.locator("#main-log")).toContainText("moved to TestArea.");
+
+  await openLocationMenu();
+  await expect(testLocation).toHaveAttribute("aria-pressed", "true");
+  await expect(modal.locator(".sublocation-card.active")).toContainText("TestB");
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
