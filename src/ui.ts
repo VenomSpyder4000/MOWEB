@@ -1588,12 +1588,21 @@ export class UI implements UIHooks {
     if (!users.length) list.appendChild(make("p", "hint", "Nobody else is here yet."));
     for (const user of users) {
       const row = make("div", "online-row");
+      row.dataset.username = user.username;
       const label = make("button", "online-name");
+      label.type = "button";
       const entry = user.character ? this.app.assets.characterEntry(user.character) : null;
       const charName = entry?.display ?? user.character ?? "RedHerring";
       const sub = user.sublocation && user.sublocation !== "Missingno" ? ` · ${user.sublocation}` : "";
-      label.textContent = `${user.username}: ${charName}${sub}`;
-      label.title = "Show character, location and warp";
+      const avatar = make("img", "online-avatar") as HTMLImageElement;
+      avatar.src = this.app.assets.avatarUrl(user.character ?? "RedHerring");
+      avatar.alt = "";
+      avatar.loading = "lazy";
+      avatar.decoding = "async";
+      const character = make("span", "online-character");
+      character.append(avatar, make("span", "online-character-text", `${charName}${sub}`));
+      label.append(make("span", "online-user", user.username), character);
+      label.title = `${user.username}: ${charName} · ${user.location}${sub}`;
       label.addEventListener("click", () => this.openUserPopup(user));
       const join = make("button", "small-btn join-btn", "Join");
       join.title = `Join ${user.username} in ${user.location}${sub}`;
@@ -2606,7 +2615,7 @@ export class UI implements UIHooks {
     if (this.rightTab === "online") {
       const rows = $("right-panel").querySelectorAll(".online-row");
       rows.forEach((row) => {
-        const name = row.querySelector(".online-name")?.textContent?.split(":")[0] ?? "";
+        const name = (row as HTMLElement).dataset.username ?? "";
         row.querySelector(".pm-btn")?.classList.toggle("unread", this.unreadPM.has(name));
       });
     }

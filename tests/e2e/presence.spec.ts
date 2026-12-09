@@ -42,6 +42,38 @@ test("PART removes a user from the list and stage", async ({ browser }) => {
   expect(failed, failed.join("\n")).toEqual([]);
 });
 
+test("the online tab shows each user's character avatar below their username", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const aliceNick = uniqueName("Alice");
+  const bobNick = uniqueName("Bob");
+  const alice = await makeClient(browser, "Alice", aliceNick, errors, failed);
+  const bob = await makeClient(browser, "Bob", bobNick, errors, failed);
+  await waitForPeers(alice, aliceNick, bob, bobNick);
+
+  await bob.locator('#right-tabs button[data-tab="online"]').click();
+  const aliceRow = bob.locator(".online-row", { hasText: aliceNick });
+  const avatar = aliceRow.locator(".online-avatar");
+  await expect(aliceRow.locator(".online-user")).toHaveText(aliceNick);
+  await expect(aliceRow).toContainText("Red Herring");
+  await expect(avatar).toBeVisible();
+  await expect(avatar).toHaveAttribute("src", /characters\/RedHerring\/avatar\.png$/);
+
+  const positions = await aliceRow.evaluate((row) => {
+    const username = row.querySelector(".online-user")!.getBoundingClientRect();
+    const image = row.querySelector(".online-avatar")!.getBoundingClientRect();
+    return { usernameBottom: username.bottom, avatarTop: image.top };
+  });
+  expect(positions.avatarTop).toBeGreaterThanOrEqual(positions.usernameBottom - 1);
+
+  await alice.evaluate(() => (window as any).mo.app.selectCharacter("Narrator"));
+  await expect(avatar).toHaveAttribute("src", /characters\/Narrator\/avatar\.png$/);
+  await expect(aliceRow).toContainText("Narrator");
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
+
 test("NICK renames a user in the list, stage and PM entries", async ({ browser }) => {
   const errors: string[] = [];
   const failed: string[] = [];
