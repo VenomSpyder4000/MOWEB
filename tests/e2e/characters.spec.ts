@@ -69,6 +69,31 @@ test("character select, favorites and Alt+P survive a reload", async ({ browser 
   expect(failed, failed.join("\n")).toEqual([]);
 });
 
+test("character search matches series names as well as character names", async ({ browser }) => {
+  const errors: string[] = [];
+  const failed: string[] = [];
+  const alice = await makePage(browser, "Alice", errors, failed);
+
+  await alice.locator("#btn-choose-char").click();
+  const modal = alice.locator("#modal-root");
+  const search = modal.locator(".search-row input");
+  const results = modal.locator(".char-section", { hasText: "Search results" });
+
+  await search.fill("oc");
+  await expect(results.locator('.char-cell[title="RedHerring"]')).toBeVisible();
+  await expect(results.locator('.char-cell[title="Narrator"]')).toBeVisible();
+
+  await search.fill("narr");
+  await expect(results.locator('.char-cell[title="Narrator"]')).toBeVisible();
+  await expect(results.locator('.char-cell[title="RedHerring"]')).toHaveCount(0);
+
+  await search.fill("no-such-series");
+  await expect(results.locator(".char-cell")).toHaveCount(0);
+
+  expect(errors, errors.join("\n")).toEqual([]);
+  expect(failed, failed.join("\n")).toEqual([]);
+});
+
 test("long-press toggles a character favorite without selecting it", async ({ browser }) => {
   const errors: string[] = [];
   const failed: string[] = [];

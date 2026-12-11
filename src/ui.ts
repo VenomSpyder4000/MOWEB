@@ -1785,7 +1785,7 @@ export class UI implements UIHooks {
     const body = make("div", "character-select");
     const searchRow = make("div", "search-row");
     const search = make("input") as HTMLInputElement;
-    search.placeholder = "Search characters…";
+    search.placeholder = "Search characters or series…";
     const selectedLabel = make("div", "selected-char");
     const current = login ? this.loginChar : this.app.local?.character ?? "RedHerring";
     selectedLabel.textContent = `Selected: ${this.app.assets.characterEntry(current)?.display ?? current}`;
@@ -1799,8 +1799,15 @@ export class UI implements UIHooks {
 
     const draw = () => {
       clearNode(gridHost);
-      const q = query.toLowerCase();
-      const matches = q ? index.filter((c) => c.name.toLowerCase().startsWith(q)) : index;
+      const q = query.trim().toLowerCase();
+      const matches = q
+        ? index.filter(
+            (c) =>
+              c.name.toLowerCase().startsWith(q) ||
+              c.series.toLowerCase().includes(q) ||
+              c.extraSeries.some((series) => series.toLowerCase().includes(q)),
+          )
+        : index;
       const favMatches = matches.filter((c) => favs.has(c.name));
       if (!q && favMatches.length) {
         gridHost.appendChild(this.charSection("Favorites", favMatches, current, login, favs, draw, selectedLabel));
