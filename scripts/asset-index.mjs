@@ -312,8 +312,10 @@ function sourceMtime(dir) {
  * Build a live view of the asset tree. Results are cached until the relevant
  * files change, so adding a folder is picked up without restarting a server.
  */
-export function createAssetIndex(assetsDir, { logger = console } = {}) {
-  const charactersDir = path.join(assetsDir, "characters");
+export function createAssetIndex(assetsDir, { logger = console, charactersDir: charactersOverride } = {}) {
+  const charactersDir = charactersOverride
+    ? path.resolve(charactersOverride)
+    : path.join(assetsDir, "characters");
   const locationsDir = path.join(assetsDir, "locations");
   const soundsDir = path.join(assetsDir, "sounds");
   const musicTxt = path.join(assetsDir, "musiclist.txt");

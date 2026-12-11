@@ -8,19 +8,18 @@
  *
  *   npm run preview
  *   npm run serve -- --host 0.0.0.0 --port 8080
+ *   npm run serve -- --characters /mnt/characters
+ *
+ * `--characters <dir>` overrides MOWEB_CHARACTERS_DIR for live scanning.
  */
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import { createAssetIndex, dynamicAssetPayload } from "./asset-index.mjs";
+import { charactersDir, distDir, repoRoot } from "./paths.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const distDir = path.join(root, "dist");
-const sharedCharactersDir = path.join(root, "public", "assets", "characters");
 const charactersPrefix = "/assets/characters/";
-const assetIndex = createAssetIndex(path.join(root, "public", "assets"));
 
 const args = process.argv.slice(2);
 function arg(name, fallback) {
@@ -29,6 +28,13 @@ function arg(name, fallback) {
 }
 const host = arg("--host", process.env.HOST || "127.0.0.1");
 const port = Number(arg("--port", process.env.PORT || "4173"));
+const characterArg = arg("--characters", null);
+const sharedCharactersDir = characterArg
+  ? path.resolve(repoRoot, characterArg)
+  : charactersDir();
+const assetIndex = createAssetIndex(path.join(repoRoot, "public", "assets"), {
+  charactersDir: sharedCharactersDir,
+});
 
 const MIME = new Map(
   Object.entries({

@@ -184,9 +184,10 @@ export class AssetManager {
     const actual = this.characterIndex.some((c) => c.name === name) ? name : fallback;
     let p = this.characters.get(actual);
     if (!p) {
-      p = fetch(assetUrl(`characters/${encodeURIComponent(actual)}/character.json`), { cache: "no-cache" })
+      const url = assetUrl(`characters/${encodeURIComponent(actual)}/character.json`);
+      p = fetch(url, { cache: "no-cache" })
         .then((res) => {
-          if (!res.ok) throw new Error(`Could not load character ${actual}`);
+          if (!res.ok) throw new Error(`Could not load character ${actual} (${res.status} for ${url}).`);
           return res.json() as Promise<CharacterMeta>;
         })
         .catch(async (err) => {

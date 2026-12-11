@@ -12,7 +12,16 @@ upstream code disagree, upstream code wins.
 
 ---
 
-## 1. Status snapshot (checked 2026-12-04, `main`)
+## 1. Status snapshot (checked 2026-12-10, `main`)
+
+### Done since the last check (2026-12-04)
+- Static hosting no longer needs a web-server alias. `npm run build` writes missing/stale
+  `character.json` files next to packs, links `dist/assets/characters` to the source folder
+  (relative symlink/junction, never a copy), and prints a non-fatal hosting self-check.
+  `MOWEB_CHARACTERS_DIR`, `npm run serve -- --characters <dir>`, and `scripts/paths.mjs`
+  give dev/build/serve one character source; `deploy/` has nginx, Apache, Caddy and systemd
+  examples. The client's `Could not load character` error now includes the failing URL and
+  HTTP status.
 
 ### Done since the last check (2026-11-30)
 - Hygiene: duplicate README removed, `LICENSE` added, `.gitignore` hardened. `node_modules/`
@@ -84,9 +93,10 @@ upstream code disagree, upstream code wins.
   is tested with a stubbed `YT.Player`.
 
 ### Verified working (typecheck, unit tests, build, and the e2e suite)
-- `tsc --noEmit` clean; `npm test` 32/32 (protocol, audio URL detection, asset-host URL
-  resolution, default/migration behavior and IRC duplicate/stale-socket delivery);
-  `vite build` succeeds; `npm run test:e2e` 32/32.
+- `tsc --noEmit` clean; `npm test` 63/63 (protocol, audio URL detection, asset-host URL
+  resolution, default/migration behavior, IRC duplicate/stale-socket delivery and the
+  hosting link/materialisation/static-server regression tests); `vite build` succeeds;
+  `npm run test:e2e` 44/44.
 - The e2e harness ignores only Chromium's own headless AudioContext device error; real app
   console errors and 4xx responses still fail the test.
 - Two tabs: login, join handshake, IC chat with typewriter, speaker name tag, sprites.
@@ -154,7 +164,9 @@ src/net/irc.ts       IRC over WebSocket: register, main + companion channels, NA
                      PART/KICK/NICK, nick-in-use, reconnect with backoff, PING
 src/protocol/        types, parse (dispatch order), serialize (limits, # sanitizing, byte
                      length), escape (Kivy &bl; &br; &amp;), dice
-scripts/             asset-index.mjs, dev-irc.mjs, gateway.mjs, dev-stack.mjs, serve.mjs
+scripts/             asset-index.mjs, paths.mjs, hosting.mjs, check-hosting.mjs,
+                     dev-irc.mjs, gateway.mjs, dev-stack.mjs, serve.mjs
+deploy/              nginx/Apache/Caddy/systemd examples for dist/ + the link
 tests/               protocol/audio/assets unit tests + e2e/ (Playwright, helpers/fixtures)
 public/assets/       characters/, locations/, sounds/, misc_img/, manifest.json, help/rules
 ```
@@ -293,8 +305,10 @@ button. Remaining: a visible/keyboard-discoverable favorite control.
 
 **8. Structure and tooling.** Split `app.ts` and `ui.ts`; add ESLint and Prettier.
 
-**9. Deployment.** Document hosting the static build plus a locked-down gateway
-(`ALLOWED_HOSTS`, TLS, authentication, rate limits). Never expose `scripts/gateway.mjs` as is.
+**9. Deployment.** Static hosting is documented in README → Hosting with ready-to-use
+nginx/Apache/Caddy/systemd examples; the build links `dist/assets/characters` to the source
+and self-checks it. Still to document/verify: a locked-down gateway (`ALLOWED_HOSTS`, TLS,
+authentication, rate limits). Never expose `scripts/gateway.mjs` as is.
 
 ## 7. How to report back
 

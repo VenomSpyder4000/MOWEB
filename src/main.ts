@@ -13,7 +13,8 @@ async function boot(): Promise<void> {
     console.error(err);
     ui.fatal(
       `${err instanceof Error ? err.message : String(err)}\n\n` +
-        "Add character and location folders under public/assets/ and make sure the asset server is running (npm run dev or npm run preview).",
+        "Add character and location folders under public/assets/ and make sure the asset server is running (npm run dev or npm run preview). " +
+        "If this site is hosted from dist/, /assets/characters must point to public/assets/characters (see README → Hosting).",
     );
   }
   // Handy for debugging from the console; no application logic depends on it.

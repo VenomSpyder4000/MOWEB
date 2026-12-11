@@ -1,0 +1,23 @@
+# /etc/systemd/system/moweb.service
+#
+# Runs the project's own static server behind nginx/Caddy/Apache. This server
+# rescans public/assets/characters live, so adding a pack does not require a
+# rebuild. Point the reverse proxy at http://127.0.0.1:8080 and keep this port
+# bound to loopback.
+[Unit]
+Description=MOWEB static server
+After=network.target
+
+[Service]
+Type=simple
+User=moweb
+Group=moweb
+WorkingDirectory=/srv/moweb
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+ExecStart=/usr/bin/npm run serve
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

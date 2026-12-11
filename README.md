@@ -122,8 +122,9 @@ npm test            # run the unit tests once
 npm run test:watch  # re-run tests on change
 npm run test:e2e    # full Playwright suite (starts dev:local automatically)
 npm run build       # typecheck then app build; character packs stay in public/assets
+npm run check:hosting # verify the dist character link, manifest and readable JSON
 npm run preview     # serve dist/ plus the shared character folder
-npm run serve       # same server, for static hosting (--host/--port supported)
+npm run serve       # same server, for static hosting (--host/--port/--characters)
 ```
 
 The end-to-end test needs Playwright's Chromium build once:
@@ -137,9 +138,10 @@ npx playwright install chromium
 The client loads characters, locations, sounds, music metadata and images from
 `public/assets/`. The dev and preview servers scan that folder and generate
 `manifest.json` plus character metadata on demand; `public/assets/manifest.json` is kept
-as a static fallback for plain static hosting. The repo ships characters **RedHerring**
-and **Narrator**, the **Hakuryou** location, the general sounds, and the original MO
-`musiclist.txt`.
+as a static fallback for plain static hosting. The build also writes a missing or stale
+`character.json` next to each character pack, so a plain static server can load it
+without the live scanner. The repo ships characters **RedHerring** and **Narrator**, the
+**Hakuryou** location, the general sounds, and the original MO `musiclist.txt`.
 
 Only those two characters are redistributed in this repository. Additional character
 folders are ignored by git; keep them local or host them separately, and do not commit
@@ -156,8 +158,9 @@ To add more content, copy character and location folders directly into
 `settings.ini` plus their atlases (or an existing `character.json`); location folders
 need image files. The dev and preview servers pick them up without an asset-build step:
 use `/refresh` in the client (Alt+R by default) or reload the page. A plain static host
-can only see the manifest written at build time; the live scanner needs `npm run dev`,
-`npm run preview`, or `npm run serve`.
+sees the manifest and `character.json` files written at build time; rerun `npm run build`
+after adding folders, or use `npm run dev`, `npm run preview`, or `npm run serve` for a
+live scanner.
 
 Only use art you are allowed to redistribute: the upstream code is GPL-3.0 but the
 community art belongs to its creators.
@@ -169,35 +172,63 @@ art cannot be committed by accident. Add or remove folders while `npm run dev` o
 those packs in place, and the preview server serves them from the same folder. You can
 also host them elsewhere and use the asset-base setting below.
 
+## Hosting
+
 ### One character folder for dev and static hosting
 
-`public/assets/` is the single asset source. `npm run dev` serves it directly and scans
-the folders on disk to generate the manifest and character metadata, so new characters
-and locations appear after `/refresh` (Alt+R) without restarting the server.
-`npm run build` builds the app into `dist/` and copies the small non-character assets
-(manifest, locations, sounds, music lists), but never copies
-`public/assets/characters/`. This keeps `dist/` small even when the local character
-collection is many gigabytes; there is deliberately no build mode that copies character
-packs into `dist/`.
+`public/assets/characters/` is the only character source. Set
+`MOWEB_CHARACTERS_DIR` (absolute, or relative to the repository root) to keep the
+packs on another drive; `npm run serve -- --characters /mnt/characters` does the
+same for the preview/static server.
 
-`npm run preview` and `npm run serve` serve `dist/` and map
-`/assets/characters/` to `public/assets/characters/`, so local preview and static
-hosting use the same character folder instead of duplicating it:
+`npm run dev` serves the source directly and scans the folders on disk, so new
+characters and locations appear after `/refresh` (Alt+R) without restarting the
+server. `npm run build`:
+
+- writes a missing or stale `character.json` next to each pack (same generator as
+  the live server; disable with `MOWEB_WRITE_CHARACTER_JSON=0`);
+- copies the small non-character assets (manifest, locations, sounds, music lists);
+- creates `dist/assets/characters` as a **relative symlink/junction** to the source
+  folder, so no pack is copied; and
+- runs `npm run check:hosting` logic automatically and prints the result.
+
+This keeps `dist/` small even when the collection is many gigabytes; there is
+deliberately no build mode that copies character packs into `dist/`.
 
 ```bash
 npm run build
+npm run check:hosting   # link, manifest, RedHerring JSON and dist size
 npm run preview
 ```
 
-`dist/` never contains character packs. A remote static host must serve
-`public/assets/characters/` at `/assets/characters/`; for example, with an alias:
+Any static server pointed at `dist/` can now load characters without extra
+configuration **if it follows symlinks**: nginx, Caddy, `python3 -m http.server`,
+`npx serve` and this project's server do. Apache needs `Options +FollowSymLinks`.
+If the filesystem cannot create links (FAT/exFAT, some Docker mounts), the build
+still succeeds and prints three alternatives: run `npm run serve`, add a web-server
+alias for `/assets/characters/`, or set `MOWEB_CHARACTERS_DIR` to a filesystem that
+supports symlinks.
+
+Ready-to-use examples are in [`deploy/`](deploy/): nginx, Apache, Caddy and a
+systemd unit for `npm run serve`. A compact nginx alternative is:
 
 ```nginx
 root /path/to/moweb/dist;
 location /assets/characters/ {
+    # Normally no alias is needed: dist/assets/characters is the link.
     alias /path/to/moweb/public/assets/characters/;
 }
 ```
+
+> **Warning:** tools that follow links when copying will copy the whole character
+> collection. Do not use `cp -rL`, `rsync -L`, `scp -r` or zip tools that dereference
+> links. Use `rsync -a` (keeps the link) and copy the characters separately, or serve
+> from the machine that has `public/`.
+
+On a static host, adding or removing character folders requires `npm run build`
+again so the manifest and `character.json` files are refreshed. `npm run serve`
+rescans live instead. Dedicated examples: [`deploy/nginx.conf`](deploy/nginx.conf),
+[`deploy/apache.conf`](deploy/apache.conf), [`deploy/Caddyfile`](deploy/Caddyfile).
 
 To move assets to object storage or a CDN instead, point the client at the directory
 that contains `manifest.json`:
@@ -227,19 +258,23 @@ src/core/       assets (manifest, atlases), audio (Web Audio), settings (localSt
 src/app.ts      application state, message queue, commands, inventory, PMs, choices
 src/ui.ts       all DOM/UI: login, stage, panels, modals
 src/styles.css  styling
-scripts/        asset-index, dev-irc, gateway, dev-stack, serve
+scripts/        asset-index, paths, hosting/check-hosting, dev-irc, gateway, dev-stack, serve
+deploy/         nginx, Apache, Caddy and systemd hosting examples
 tests/          Vitest unit tests + e2e/ Playwright suite
 public/assets/  characters (shared by dev and preview), locations, sounds, manifest.json
-dist/           generated app; character packs are not copied here by default
+dist/           generated app; assets/characters is a link, never a copy
 ```
 
 ## Troubleshooting
 
 - **"Not connected to IRC" or stuck on connecting:** the gateway isn't running or the
   WebSocket URL in **Choose server** is wrong. `npm run dev:local` starts it for you.
-- **Fatal error about assets:** make sure the dev/preview asset server is running
-  (`npm run dev` or `npm run preview`) and character/location folders are under
-  `public/assets/`. The manifest is generated from those folders.
+- **`Could not load character … (404 for /assets/characters/…/character.json)`:** open
+  that exact URL in the browser. On a build served from `dist/`, the web server must
+  follow `dist/assets/characters` (Apache: `Options +FollowSymLinks`) or add an alias
+  for `/assets/characters/`; see [Hosting](#hosting). Locally, make sure the asset server
+  is running (`npm run dev` or `npm run preview`) and the pack is under
+  `public/assets/characters/` or `MOWEB_CHARACTERS_DIR`.
 - **Port already in use:** something else holds 5173, 6667 or 8090. Stop it, or run the
   pieces separately with different ports (`PORT`, `GATEWAY_PORT`).
 - **No sound:** browsers block audio until you interact with the page. Logging in counts;

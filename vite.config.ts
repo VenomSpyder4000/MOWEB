@@ -2,11 +2,40 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { createAssetIndex, dynamicAssetPayload } from "./scripts/asset-index.mjs";
+import {
+  checkHosting,
+  cleanupStaleCharacterPaths,
+  linkCharacters,
+  materializeCharacterJson,
+  writeCharacterJsonEnabled,
+} from "./scripts/hosting.mjs";
+import { charactersDir } from "./scripts/paths.mjs";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
+
+const ASSET_MIME = new Map(
+  Object.entries({
+    ".json": "application/json; charset=utf-8",
+    ".atlas": "text/plain; charset=utf-8",
+    ".ini": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+  }),
+);
 
 /**
  * Vite normally copies every file in `public/` into `dist/`. Character packs can
@@ -34,14 +63,17 @@ function publicAssets(): Plugin {
       fs.mkdirSync(outDir, { recursive: true });
 
       // Character packs must never end up in dist/, even if a stale build left
-      // them behind or emptyOutDir was disabled.
-      for (const name of ["characters", "characters (1)"]) {
-        const stale = path.join(outDir, "assets", name);
-        if (fs.existsSync(stale)) {
-          fs.rmSync(stale, { recursive: true, force: true });
-          logger.info(`[assets] removed stale ${name}/ from dist/.`);
-        }
-      }
+      // them behind or emptyOutDir was disabled. Never recurse through a link.
+      cleanupStaleCharacterPaths(outDir, logger);
+
+      const assetsSource = path.join(publicDir, "assets");
+      const sourceCharacters = charactersDir();
+      materializeCharacterJson({
+        assetsDir: assetsSource,
+        charactersDir: sourceCharacters,
+        logger,
+        enabled: writeCharacterJsonEnabled(),
+      });
 
       let files = 0;
       let bytes = 0;
@@ -81,7 +113,7 @@ function publicAssets(): Plugin {
       copyTree(publicDir, outDir);
 
       const assetsOut = path.join(outDir, "assets");
-      const index = createAssetIndex(path.join(publicDir, "assets"), { logger });
+      const index = createAssetIndex(assetsSource, { logger, charactersDir: sourceCharacters });
       const manifest = index.manifest();
       fs.mkdirSync(assetsOut, { recursive: true });
       fs.writeFileSync(path.join(assetsOut, "manifest.json"), JSON.stringify(manifest, null, 2));
@@ -93,10 +125,15 @@ function publicAssets(): Plugin {
         `[assets] copied ${files} file(s), ${formatBytes(bytes)}; manifest lists ` +
           `${manifest.characters.length} character(s) and ${Object.keys(manifest.locations).length} location(s).`,
       );
+
+      // A plain server rooted at dist/ can follow this link, so characters do
+      // not need copying or a web-server alias.
+      linkCharacters({ distAssets: assetsOut, source: sourceCharacters, logger });
       logger.info(
-        "[assets] dist/ never contains character packs; serve public/assets/characters " +
-          "at /assets/characters (npm run preview does this).",
+        "[assets] dist/ never contains character packs; dist/assets/characters is a link to " +
+          `${sourceCharacters} (npm run preview/serve maps it explicitly).`,
       );
+      checkHosting({ distDir: outDir, charactersDir: sourceCharacters, logger });
     },
   };
 }
@@ -108,14 +145,21 @@ function publicAssets(): Plugin {
  */
 function dynamicAssets(): Plugin {
   let index: ReturnType<typeof createAssetIndex> | null = null;
+  let sourceCharacters = "";
 
   return {
     name: "mo-dynamic-assets",
     apply: "serve",
     configResolved(config) {
-      index = createAssetIndex(path.join(config.publicDir, "assets"), { logger: config.logger });
+      sourceCharacters = charactersDir();
+      index = createAssetIndex(path.join(config.publicDir, "assets"), {
+        logger: config.logger,
+        charactersDir: sourceCharacters,
+      });
     },
     configureServer(server) {
+      // Generated JSON first, so a stale on-disk character.json does not win
+      // over a newer settings.ini/atlas in dev.
       server.middlewares.use((req, res, next) => {
         if (!index || (req.method !== "GET" && req.method !== "HEAD")) return next();
 
@@ -142,6 +186,51 @@ function dynamicAssets(): Plugin {
         res.setHeader("Cache-Control", "no-cache");
         if (req.method === "HEAD") res.end();
         else res.end(JSON.stringify(payload));
+      });
+
+      // Vite only serves publicDir. Map character files from charactersDir()
+      // too, so `npm run dev` works when MOWEB_CHARACTERS_DIR points elsewhere.
+      const prefix = "/assets/characters/";
+      server.middlewares.use((req, res, next) => {
+        if ((req.method !== "GET" && req.method !== "HEAD") || !sourceCharacters) return next();
+        let pathname: string;
+        try {
+          pathname = new URL(req.url || "/", "http://localhost").pathname;
+        } catch {
+          return next();
+        }
+        if (!pathname.startsWith(prefix)) return next();
+
+        let rel: string;
+        try {
+          rel = decodeURIComponent(pathname.slice(prefix.length));
+        } catch {
+          return next();
+        }
+        const file = path.resolve(sourceCharacters, rel);
+        if (file !== sourceCharacters && !file.startsWith(sourceCharacters + path.sep)) {
+          res.statusCode = 403;
+          res.end("Forbidden");
+          return;
+        }
+
+        let stat;
+        try {
+          stat = fs.statSync(file);
+        } catch {
+          return next();
+        }
+        if (!stat.isFile()) return next();
+
+        res.statusCode = 200;
+        res.setHeader("Content-Type", ASSET_MIME.get(path.extname(file).toLowerCase()) || "application/octet-stream");
+        res.setHeader("Content-Length", String(stat.size));
+        res.setHeader("Cache-Control", "no-cache");
+        if (req.method === "HEAD") {
+          res.end();
+          return;
+        }
+        fs.createReadStream(file).pipe(res);
       });
     },
   };

@@ -84,4 +84,18 @@ describe("dynamic asset index", () => {
     ]);
     expect(index.character("Added Later")?.display).toBe("Added Later Display");
   });
+
+  it("accepts an external character directory override", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "mo-assets-"));
+    const assets = path.join(root, "assets");
+    fs.mkdirSync(assets, { recursive: true });
+    const external = path.join(root, "characters");
+    makeCharacter("Offsite", "Offsite Display");
+
+    const index = createAssetIndex(assets, { charactersDir: external });
+    expect(index.manifest().characters.map((character: { name: string }) => character.name)).toEqual([
+      "Offsite",
+    ]);
+    expect(index.character("Offsite")?.display).toBe("Offsite Display");
+  });
 });
